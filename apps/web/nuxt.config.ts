@@ -29,6 +29,9 @@ export default defineNuxtConfig({
     fonts: {
         families: [
             { name: 'Geist', provider: 'google', weights: [400, 700], global: true },
+            { name: 'Inter', provider: 'google', weights: [400, 500, 600], global: true },
+            { name: 'Bricolage Grotesque', provider: 'google', weights: [700], global: true },
+            { name: 'Geist Mono', provider: 'google', weights: [400, 500], global: true },
             ...TITLE_FONTS.filter(f => f.family !== 'Geist').map(f => ({ name: f.family, provider: 'google' as const, weights: [f.weight], styles: ['italic' in f ? 'italic' as const : 'normal' as const], global: true })),
         ],
     },

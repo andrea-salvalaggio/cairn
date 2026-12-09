@@ -29,11 +29,10 @@ const offsetOf = (timeZone: string) =>
 const timeZones = [...new Set([detectedZone, ...Intl.supportedValuesOf('timeZone')])].sort()
     .map(zone => ({ zone, label: `${zone.replaceAll('_', ' ')} · ${offsetOf(zone)}` }))
 
-const themes: { label: string, value: ThemeId, icon: string }[] = [
-    // Phosphor names: the tab bar needs both a -bold (outline) and a -fill version of each.
-    { label: 'Birthday', value: 'birthday', icon: 'cake' },
-    { label: 'Anniversary', value: 'anniversary', icon: 'heart' },
-    { label: 'Goal', value: 'goal', icon: 'star' },
+const themes: { label: string, value: ThemeId, blurb: string, question: string, explain: string }[] = [
+    { label: 'Birthday', value: 'birthday', blurb: 'One stone per year of a 90-year life', question: 'When were you born?', explain: 'One stone per year of a 90-year life. The colored one is the year you are living now.' },
+    { label: 'Anniversary', value: 'anniversary', blurb: 'One stone per year together', question: 'When did it start?', explain: 'One stone per anniversary. The colored one is the latest.' },
+    { label: 'Goal', value: 'goal', blurb: 'One stone per day to a goal', question: 'When is the big day?', explain: 'One stone per day, the colored one is today. Longer goals switch to weeks or months.' },
 ]
 const models = deviceModels()
 
@@ -117,6 +116,8 @@ onMounted(() => {
     window.addEventListener('resize', updateFade)
 })
 onBeforeUnmount(() => window.removeEventListener('resize', updateFade))
+// The row only exists on the Style step.
+watch(picker, updateFade, { flush: 'post' })
 
 // The wallpaper font has no emoji and the iOS emoji key can't be hidden, so emoji are dropped as they're typed or pasted.
 const emojiBlocked = ref(false)
@@ -168,6 +169,17 @@ const pngPath = computed(() => (result.value.config && !missingDate.value ? `/w/
 const liveUrl = computed(() => (pngPath.value ? new URL(pngPath.value, window.location.origin).toString() : ''))
 const guideOpen = ref(false)
 
+// One question at a time; the preview stays beside it the whole way.
+const steps = ['Type', 'Date', 'Style', 'Device']
+const DATE_STEP = 1
+const step = ref(0)
+// Past the Date step only once the dates make a wallpaper, so the last step's buttons are never dead.
+const datesReady = computed(() => !missingDate.value && !(['birthDate', 'startDate', 'targetDate'] as const).some(fieldError))
+const canReach = (i: number) => i <= DATE_STEP || datesReady.value
+const stepTitle = useTemplateRef<HTMLElement>('stepTitle')
+// The pressed button may be gone with the old step, so keyboard and screen reader land on the new question.
+const focusStep = () => stepTitle.value?.focus()
+
 const contacts = [
     { label: 'LinkedIn', icon: 'i-fa7-brands-linkedin-in', href: 'https://linkedin.com/in/andrea-salvalaggio' },
     { label: 'GitHub', icon: 'i-fa7-brands-github', href: 'https://github.com/andrea-salvalaggio' },
@@ -201,25 +213,67 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
                 <p>A wallpaper that grows, <span class="intro-line">one stone at a time.</span></p>
             </header>
 
-            <div class="ios-segmented ios-segmented--pill themes" role="radiogroup" aria-label="Wallpaper type" @keydown="onRadioKeys"
-                :style="{ '--i': themeIndex, '--n': themes.length }">
-                <span class="ios-segmented-thumb" aria-hidden="true" />
-                <button v-for="t in themes" :key="t.value" type="button" role="radio"
-                    :aria-checked="form.theme === t.value" :tabindex="form.theme === t.value ? 0 : -1" class="ios-segmented-item" @click="form.theme = t.value">
-                    <!-- Both rendered, CSS shows one: no icon fetch or flash when the selection changes. -->
-                    <UIcon :name="`i-ph-${t.icon}-bold`" class="themes-icon themes-icon--outline" aria-hidden="true" />
-                    <UIcon :name="`i-ph-${t.icon}-fill`" class="themes-icon themes-icon--fill" aria-hidden="true" />
-                    {{ t.label }}
-                </button>
-            </div>
-
             <section class="preview" aria-label="Wallpaper preview">
                 <span class="preview-grain" aria-hidden="true" />
                 <IPhoneMockup :device="device" :svg="result.svg" :theme="form.theme" :time-zone="form.timeZone" :now="now" />
             </section>
 
             <section class="form">
-                <div class="fields">
+                <nav class="steps" aria-label="Steps">
+                    <button v-for="(name, i) in steps" :key="name" type="button" class="steps-item"
+                        :aria-current="i === step ? 'step' : undefined" :disabled="!canReach(i)" @click="step = i">
+                        <span class="steps-bar" :class="{ 'is-done': i <= step }" aria-hidden="true" />
+                        <span><span class="steps-num">0{{ i + 1 }}</span> {{ name }}</span>
+                    </button>
+                </nav>
+
+                <!-- out-in: the old step leaves before the new one enters, so the form never holds both. -->
+                <Transition name="field-swap" mode="out-in" @enter="focusStep">
+                <div v-if="step === 0" key="type" class="fields">
+                    <h2 ref="stepTitle" class="step-title" tabindex="-1">What should <br class="step-title-break">it count?</h2>
+                    <div class="type-list" role="radiogroup" aria-label="Wallpaper type" @keydown="onRadioKeys">
+                        <button v-for="t in themes" :key="t.value" type="button" role="radio"
+                            :aria-checked="form.theme === t.value" :tabindex="form.theme === t.value ? 0 : -1" class="type-card" @click="form.theme = t.value">
+                            <span class="type-card-text">
+                                <span class="type-card-name">{{ t.label }}</span>
+                                <span class="type-card-blurb">{{ t.blurb }}</span>
+                            </span>
+                            <span class="type-card-dot" aria-hidden="true" />
+                        </button>
+                    </div>
+                </div>
+
+                <div v-else-if="step === 1" key="date" class="fields">
+                    <header class="step-head">
+                        <h2 ref="stepTitle" class="step-title" tabindex="-1">{{ themes[themeIndex]!.question }}</h2>
+                        <p class="step-sub">{{ themes[themeIndex]!.explain }}</p>
+                    </header>
+                    <div v-if="form.theme === 'birthday'" class="field">
+                        <span id="birth-label" class="field-label">Birthday</span>
+                        <span class="field-box" :class="{ 'is-invalid': fieldError('birthDate') }"><DateField v-model="form.birthDate" aria-labelledby="birth-label" /></span>
+                        <p v-if="fieldError('birthDate')" class="field-hint field-error" role="alert">{{ fieldError('birthDate') }}</p>
+                    </div>
+                    <div v-else-if="form.theme === 'anniversary'" class="field">
+                        <span id="anniversary-label" class="field-label">Together since</span>
+                        <span class="field-box" :class="{ 'is-invalid': fieldError('startDate') }"><DateField v-model="form.anniversaryDate" aria-labelledby="anniversary-label" /></span>
+                        <p v-if="fieldError('startDate')" class="field-hint field-error" role="alert">{{ fieldError('startDate') }}</p>
+                    </div>
+                    <template v-else>
+                        <div class="field">
+                            <span id="target-label" class="field-label">Target date</span>
+                            <span class="field-box" :class="{ 'is-invalid': fieldError('targetDate') }"><DateField v-model="form.goalTarget" aria-labelledby="target-label" /></span>
+                            <p v-if="fieldError('targetDate')" class="field-hint field-error" role="alert">{{ fieldError('targetDate') }}</p>
+                        </div>
+                        <div class="field">
+                            <span id="start-label" class="field-label">Counting from</span>
+                            <span class="field-box" :class="{ 'is-invalid': fieldError('startDate') }"><DateField v-model="form.goalStart" aria-labelledby="start-label" /></span>
+                            <p v-if="fieldError('startDate')" class="field-hint field-error" role="alert">{{ fieldError('startDate') }}</p>
+                        </div>
+                    </template>
+                </div>
+
+                <div v-else-if="step === 2" key="style" class="fields">
+                    <h2 ref="stepTitle" class="step-title" tabindex="-1">Make it yours.</h2>
                     <label class="field">
                         <span class="field-label">Title</span>
                         <span class="field-box" :class="{ 'is-invalid': emojiBlocked }">
@@ -247,36 +301,13 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
                         <span class="field-box"><ColorField v-model="form.accent" aria-labelledby="accent-label" /></span>
                         <p class="field-hint">Colors the current stone.</p>
                     </div>
+                </div>
 
-                    <!-- out-in: the old theme's dates leave before the new ones enter, so the form never holds both. -->
-                    <Transition name="field-swap" mode="out-in">
-                        <div v-if="form.theme === 'birthday'" class="field">
-                            <span id="birth-label" class="field-label">Birthday</span>
-                            <span class="field-box" :class="{ 'is-invalid': fieldError('birthDate') }"><DateField v-model="form.birthDate" aria-labelledby="birth-label" /></span>
-                            <p v-if="fieldError('birthDate')" class="field-hint field-error" role="alert">{{ fieldError('birthDate') }}</p>
-                            <p v-else class="field-hint">One stone per year of a 90-year life, the colored one is this year.</p>
-                        </div>
-                        <div v-else-if="form.theme === 'anniversary'" class="field">
-                            <span id="anniversary-label" class="field-label">Together since</span>
-                            <span class="field-box" :class="{ 'is-invalid': fieldError('startDate') }"><DateField v-model="form.anniversaryDate" aria-labelledby="anniversary-label" /></span>
-                            <p v-if="fieldError('startDate')" class="field-hint field-error" role="alert">{{ fieldError('startDate') }}</p>
-                            <p v-else class="field-hint">One stone per anniversary, the colored one is the latest.</p>
-                        </div>
-                        <div v-else class="field-group">
-                            <div class="field">
-                                <span id="target-label" class="field-label">Target date</span>
-                                <span class="field-box" :class="{ 'is-invalid': fieldError('targetDate') }"><DateField v-model="form.goalTarget" aria-labelledby="target-label" /></span>
-                                <p v-if="fieldError('targetDate')" class="field-hint field-error" role="alert">{{ fieldError('targetDate') }}</p>
-                            </div>
-                            <div class="field">
-                                <span id="start-label" class="field-label">Counting from</span>
-                                <span class="field-box" :class="{ 'is-invalid': fieldError('startDate') }"><DateField v-model="form.goalStart" aria-labelledby="start-label" /></span>
-                                <p v-if="fieldError('startDate')" class="field-hint field-error" role="alert">{{ fieldError('startDate') }}</p>
-                                <p v-else class="field-hint">One stone per day, the colored one is today. Longer goals switch to weeks or months.</p>
-                            </div>
-                        </div>
-                    </Transition>
-
+                <div v-else key="device" class="fields">
+                    <header class="step-head">
+                        <h2 ref="stepTitle" class="step-title" tabindex="-1">Which iPhone?</h2>
+                        <p class="step-sub">We render it at the exact pixel size of your screen.</p>
+                    </header>
                     <label class="field">
                         <span class="field-label">iPhone</span>
                         <span class="field-box">
@@ -297,25 +328,36 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
                         <p class="field-hint">The wallpaper turns over at midnight in this time zone. Nothing is stored: your settings live in the link.</p>
                     </label>
                 </div>
+                </Transition>
 
                 <Transition name="swap">
                     <p v-if="result.error && !result.error.field" class="ios-footnote form-error" role="alert">{{ result.error.message }}</p>
                 </Transition>
 
                 <div class="actions">
-                    <button type="button" class="ios-button ios-button--filled actions-main" :disabled="!pngPath"
-                        @click="guideOpen = true" @pointermove="trackGlow">
-                        <UIcon name="i-heroicons-sparkles-20-solid" class="ios-icon" /> Set up your wallpaper
+                    <button v-if="step > 0" type="button" class="ios-button actions-back" aria-label="Back" @click="step--" @pointermove="trackGlow">
+                        <UIcon name="i-lucide-chevron-left" class="ios-icon actions-back-icon" />
+                        <span class="actions-back-label">Back</span>
                     </button>
-                    <a :href="pngPath" :aria-disabled="!pngPath" download="cairn-wallpaper.png"
-                        class="ios-button ios-button--tinted actions-download" @click="onDownload" @pointermove="trackGlow">
-                        <Transition name="swap" mode="out-in">
-                            <span :key="downloaded ? 'done' : 'idle'" class="ios-button-content">
-                                <UIcon :name="downloaded ? 'i-lucide-check' : 'i-lucide-arrow-down-to-line'" class="ios-icon" />
-                                {{ downloaded ? 'Downloaded' : 'Download PNG' }}
-                            </span>
-                        </Transition>
-                    </a>
+                    <button v-if="step < steps.length - 1" type="button" class="ios-button ios-button--filled actions-main" :disabled="!canReach(step + 1)"
+                        @click="step++" @pointermove="trackGlow">
+                        Continue
+                    </button>
+                    <template v-else>
+                        <button type="button" class="ios-button ios-button--filled actions-main" :disabled="!pngPath"
+                            @click="guideOpen = true" @pointermove="trackGlow">
+                            <UIcon name="i-heroicons-sparkles-20-solid" class="ios-icon" /> Set up your wallpaper
+                        </button>
+                        <a :href="pngPath" :aria-disabled="!pngPath" download="cairn-wallpaper.png"
+                            class="ios-button ios-button--tinted actions-download" @click="onDownload" @pointermove="trackGlow">
+                            <Transition name="swap" mode="out-in">
+                                <span :key="downloaded ? 'done' : 'idle'" class="ios-button-content">
+                                    <UIcon :name="downloaded ? 'i-lucide-check' : 'i-lucide-arrow-down-to-line'" class="ios-icon" />
+                                    {{ downloaded ? 'Downloaded' : 'Download PNG' }}
+                                </span>
+                            </Transition>
+                        </a>
+                    </template>
                 </div>
             </section>
         </div>
@@ -358,14 +400,14 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
 
 .workspace {
     display: grid;
-    grid-template-areas: "intro" "themes" "preview" "form";
+    grid-template-areas: "intro" "preview" "form";
     grid-template-columns: minmax(0, 32rem);
     gap: $spacer-4;
     align-self: start;
 
     @include up($bp-md) {
-        grid-template-areas: "intro intro" "themes form" "preview form";
-        grid-template-rows: auto auto 1fr;
+        grid-template-areas: "intro intro" "preview form";
+        grid-template-rows: auto 1fr;
         grid-template-columns: auto minmax(0, 32rem);
         gap: $spacer-5 $spacer-8;
     }
@@ -416,99 +458,8 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     }
 }
 
-.themes {
-    grid-area: themes;
-
-    @include up($bp-md) {
-        align-self: end;
-    }
-}
-
-.themes-icon {
-    display: none;
-}
-
-@mixin tab-bar {
-    .editor {
-        padding-bottom: calc(3.75rem + #{$spacer-7} + env(safe-area-inset-bottom));
-
-        &::after {
-            content: '';
-            position: fixed;
-            inset: auto 0 0;
-            z-index: 9;
-            height: calc(3.75rem + #{$spacer-8} + env(safe-area-inset-bottom));
-            pointer-events: none;
-            background: linear-gradient(to top, rgba($black, 0.85), rgba($black, 0));
-            -webkit-backdrop-filter: blur(12px);
-            backdrop-filter: blur(12px);
-            mask-image: linear-gradient(to top, $black 50%, transparent);
-        }
-    }
-
-    .themes {
-        position: fixed;
-        inset: auto 0 max(env(safe-area-inset-bottom), #{$spacer});
-        z-index: 10;
-        width: min(32rem, calc(100% - 2 * #{$spacer}));
-        margin-inline: auto;
-        border-color: rgba($white, 0.14);
-        background-color: rgba(18, 18, 20, 0.72);
-        box-shadow: 0 8px 32px rgba($black, 0.5), inset 0 1px 0 rgba($white, 0.08);
-        -webkit-backdrop-filter: blur(24px) saturate(180%);
-        backdrop-filter: blur(24px) saturate(180%);
-
-        .ios-segmented-thumb {
-            background-color: rgba($white, 0.08);
-            box-shadow: none;
-        }
-
-        .ios-segmented-item {
-            flex-direction: column;
-            gap: 2px;
-            min-height: 3.75rem;
-            padding: $spacer-2;
-            font-size: 0.75rem;
-            font-weight: $font-weight-medium;
-            letter-spacing: 0;
-            color: rgba($white, 0.82);
-
-            &[aria-checked="true"] {
-                color: $tint;
-
-                .themes-icon--outline {
-                    display: none;
-                }
-
-                .themes-icon--fill {
-                    display: block;
-                }
-            }
-        }
-
-        .themes-icon--outline {
-            display: block;
-        }
-
-        .themes-icon {
-            width: 1.625rem;
-            height: 1.625rem;
-        }
-    }
-}
-
 @media (display-mode: standalone) {
-    @include down($bp-md) {
-        @include tab-bar;
-
-        .workspace {
-            grid-template-areas: "intro" "preview" "form";
-        }
-    }
-
     @media #{$phone-landscape} and (min-width: $bp-md) {
-        @include tab-bar;
-
         .workspace {
             grid-template-areas: "preview intro" "preview form";
         }
@@ -600,13 +551,12 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     position: relative;
     font-size: $font-size-footnote;
     color: $label-secondary;
-
     margin-top: $spacer-4;
 
     @include up($bp-md) {
         margin-top: $spacer-6;
     }
-    
+
     &::before {
         content: '';
         position: absolute;
@@ -674,6 +624,119 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     display: flex;
     flex-direction: column;
     gap: $spacer-4;
+}
+
+.step-head {
+    display: flex;
+    flex-direction: column;
+    gap: $spacer;
+    margin-bottom: $spacer-3;
+}
+
+.step-title {
+    margin: $spacer-0;
+    font-family: $font-heading;
+    font-size: $font-size-hero-sm;
+    font-weight: $font-weight-bold;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    outline: none;
+
+    @include up($bp-md) {
+        font-size: $font-size-hero;
+        line-height: 1;
+        letter-spacing: -0.035em;
+    }
+}
+
+.step-title-break {
+    display: none;
+
+    @include up($bp-md) {
+        display: inline;
+    }
+}
+
+.step-sub {
+    max-width: 27.5rem;
+    margin: $spacer-0;
+    font-size: $font-size-body;
+    line-height: $line-height-relaxed;
+    color: $label-subtle;
+}
+
+.type-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    margin-top: $spacer-3;
+}
+
+.type-card {
+    display: flex;
+    align-items: center;
+    gap: $spacer;
+    min-height: 4.5rem;
+    padding: $spacer-3 1.25rem;
+    font: inherit;
+    text-align: left;
+    color: $label;
+    cursor: pointer;
+    border: 1.5px solid $surface-border;
+    border-radius: 1.125rem;
+    background-color: $surface;
+    transition: border-color 200ms ease, transform 120ms $ease-out;
+
+    &[aria-checked="true"] {
+        border-color: $tint;
+
+        .type-card-dot {
+            border: 7px solid $tint;
+        }
+    }
+
+    &:active {
+        transform: scale(0.99);
+    }
+
+    &:focus-visible {
+        outline: 2px solid $tint;
+        outline-offset: 2px;
+    }
+
+    @include reduced-motion {
+        transition: none;
+    }
+}
+
+.type-card-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.type-card-name {
+    font-size: $font-size-body;
+    font-weight: $font-weight-semibold;
+}
+
+.type-card-blurb {
+    font-size: 0.875rem;
+    color: $label-muted;
+}
+
+.type-card-dot {
+    flex-shrink: 0;
+    width: 1.375rem;
+    height: 1.375rem;
+    border: 2px solid $gray-2;
+    border-radius: 50%;
+    transition: border 200ms ease;
+
+    @include reduced-motion {
+        transition: none;
+    }
 }
 
 .font-picker {
@@ -753,10 +816,64 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     }
 }
 
-.field-group {
+.steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: $spacer-2;
+    margin-bottom: $spacer-5;
+
+    @include up($bp-md) {
+        margin-bottom: 2.5rem;
+    }
+}
+
+.steps-item {
     display: flex;
     flex-direction: column;
-    gap: $spacer-4;
+    gap: 0.625rem;
+    min-height: $row-height;
+    padding: $spacer-0;
+    border: 0;
+    background: none;
+    font-size: $font-size-footnote;
+    font-weight: $font-weight-medium;
+    text-align: left;
+    color: $label-muted;
+    cursor: pointer;
+
+    &[aria-current="step"] {
+        color: $label;
+    }
+
+    &:disabled {
+        color: $label-tertiary;
+        cursor: default;
+    }
+
+    &:focus-visible {
+        outline: 2px solid $tint;
+        outline-offset: 4px;
+        border-radius: $radius-1;
+    }
+}
+
+.steps-bar {
+    height: 4px;
+    border-radius: 2px;
+    background-color: $elevated;
+    transition: background-color 300ms ease;
+
+    &.is-done {
+        background-color: $tint;
+    }
+
+    @include reduced-motion {
+        transition: none;
+    }
+}
+
+.steps-num {
+    font-family: $font-mono;
 }
 
 .field-swap-enter-active {
@@ -822,12 +939,56 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
 
 .actions {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     gap: $spacer-3;
     margin-top: $spacer-5;
 
+    @include up($bp-md) {
+        margin-top: auto;
+        padding-top: $spacer-6;
+    }
+
+    .ios-button {
+        height: $pill-height;
+        padding: $spacer-0 1.75rem;
+        font-size: $font-size-subhead;
+        border-radius: $radius-pill;
+    }
+}
+
+.actions .actions-back {
+    flex-shrink: 0;
+    width: $pill-height;
+    padding: $spacer-0;
+    color: $label;
+    border: 1px solid $elevated;
+    background-color: transparent;
+
     @include up($bp-sm) {
-        flex-direction: row;
+        width: auto;
+        padding: $spacer-0 1.375rem;
+    }
+}
+
+.actions-back-icon {
+    @include up($bp-sm) {
+        display: none;
+    }
+}
+
+.actions-back-label {
+    display: none;
+
+    @include up($bp-sm) {
+        display: inline;
+    }
+}
+
+.actions-download {
+    flex-basis: 100%;
+
+    @include up($bp-sm) {
+        flex-basis: auto;
     }
 }
 
@@ -840,24 +1001,18 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     .preview :deep(.phone) {
         --screen: 240px;
     }
-
-    .actions {
-        flex-direction: column;
-    }
-
-    .actions .actions-main {
-        flex: none;
-    }
 }
 
 .actions-main {
+    flex: 1;
+
     .ios-icon {
         width: 16px;
         height: 16px;
     }
 
     @include up($bp-sm) {
-        flex: 1;
+        flex: none;
     }
 }
 

@@ -90,21 +90,21 @@ body {
 
 .field-label {
     font-size: 0.75rem;
-    font-weight: $font-weight-medium;
-    letter-spacing: 0.08em;
+    font-weight: $font-weight-semibold;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: $label-secondary;
+    color: $label-muted;
 }
 
 .field-box {
     display: flex;
     align-items: center;
     gap: $spacer-2;
-    min-height: $row-height;
-    padding: $spacer-0 $spacer-3;
-    border: 1px solid rgba($white, 0.125);
-    border-radius: 0.625rem;
-    background-color: rgba($white, 0.05);
+    min-height: $field-height;
+    padding: $spacer-0 1.125rem;
+    border: 1.5px solid $elevated;
+    border-radius: $spacer;
+    background-color: $surface;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 
     &:focus-within {
@@ -126,7 +126,7 @@ body {
 .field-input {
     flex: 1;
     min-width: 0;
-    height: $row-height;
+    height: calc(#{$field-height} - 3px);
     padding: $spacer-0;
     font: inherit;
     color: $label;
