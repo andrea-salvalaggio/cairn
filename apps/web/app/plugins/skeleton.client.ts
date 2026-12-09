@@ -1,16 +1,27 @@
-// Nuxt removes the skeleton the instant the editor mounts: from cache that is a flash and a hard cut.
-// Take it over instead: keep it until MIN_VISIBLE ms after the page started loading, then fade it out over the editor.
-const MIN_VISIBLE = 300
-const FADE = 250 // matches the transition on #cairn-loader in spa-loading-template.html
+const HOLD = 800
+const FADE = 400
+const FALLBACK = 2500
 
 export default defineNuxtPlugin((nuxtApp) => {
     const loader = document.getElementById('__nuxt-loader')
     if (!loader) return
-    loader.id = 'cairn-loader' // Nuxt finds the skeleton by this id to remove it
-    nuxtApp.hooks.hookOnce('app:suspense:resolve', () => {
-        setTimeout(() => {
-            loader.classList.add('is-leaving')
-            setTimeout(() => loader.remove(), FADE)
-        }, Math.max(0, MIN_VISIBLE - performance.now()))
-    })
+    loader.id = 'cairn-loader' // Nuxt finds the loader by this id to remove it
+    const root = document.documentElement
+    root.classList.add('is-loading') // holds the editor's entrance animations until the loader leaves
+
+    const mounted = new Promise<void>(resolve => nuxtApp.hooks.hookOnce('app:suspense:resolve', () => resolve()))
+    const landed = matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? new Promise<void>(resolve => setTimeout(resolve, 300))
+        : new Promise<void>((resolve) => {
+            loader.querySelector('.ld-stone--3')?.addEventListener('animationend', (e) => {
+                if ((e as AnimationEvent).animationName === 'ld-fall') resolve()
+            })
+            setTimeout(resolve, FALLBACK)
+        })
+
+    Promise.all([mounted, landed]).then(() => setTimeout(() => {
+        loader.classList.add('is-leaving')
+        root.classList.remove('is-loading')
+        setTimeout(() => loader.remove(), FADE)
+    }, HOLD))
 })

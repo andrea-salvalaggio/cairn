@@ -1,195 +1,90 @@
-<!-- Shown while the editor's JavaScript loads (the page renders on the client only). Plain HTML and CSS:
-     no SCSS or components here, so every size mirrors _variables.scss, index.vue and IPhoneMockup.vue by hand.
-     When the editor's layout changes, update this file too, or the page jumps when the editor replaces it. -->
-<div class="sk" aria-busy="true" aria-label="Loading the editor">
-    <div class="sk-workspace">
-        <div class="sk-intro">
-            <span class="sk-block sk-logo"></span>
-            <span class="sk-tagline"><span class="sk-block sk-text" style="width: 8.625rem"></span><span class="sk-block sk-text" style="width: 6.25rem"></span></span>
-        </div>
-
-        <span class="sk-block sk-themes"></span>
-
-        <!-- The iPhone's silhouette at IPhoneMockup's size for the default iPhone (6.3", 402 × 874 pt): body and side keys, nothing inside. -->
-        <div class="sk-preview">
-            <div class="sk-block sk-phone">
-                <span class="sk-block sk-key" style="top: calc(150 * var(--u)); height: calc(30 * var(--u))"></span>
-                <span class="sk-block sk-key" style="top: calc(210 * var(--u)); height: calc(58 * var(--u))"></span>
-                <span class="sk-block sk-key" style="top: calc(285 * var(--u)); height: calc(58 * var(--u))"></span>
-                <span class="sk-block sk-key sk-key--side"></span>
-                <span class="sk-screen"></span>
-            </div>
-        </div>
-
-        <div class="sk-form">
-            <div class="sk-field"><span class="sk-label"><i class="sk-block"></i></span><span class="sk-block sk-box"></span></div>
-            <div class="sk-field">
-                <span class="sk-label"><i class="sk-block"></i></span>
-                <span class="sk-chips"><span class="sk-block sk-chip"></span><span class="sk-block sk-chip"></span><span class="sk-block sk-chip"></span><span class="sk-block sk-chip"></span><span class="sk-block sk-chip"></span></span>
-            </div>
-            <div class="sk-field"><span class="sk-label"><i class="sk-block"></i></span><span class="sk-block sk-box"></span><span class="sk-hint"><i class="sk-block" style="width: 11rem"></i></span></div>
-            <div class="sk-field"><span class="sk-label"><i class="sk-block"></i></span><span class="sk-block sk-box sk-box--date"></span><span class="sk-hint"><i class="sk-block" style="width: 88%"></i><i class="sk-block sk-narrow" style="width: 40%"></i></span></div>
-            <div class="sk-field"><span class="sk-label"><i class="sk-block"></i></span><span class="sk-block sk-box"></span></div>
-            <div class="sk-field"><span class="sk-label"><i class="sk-block"></i></span><span class="sk-block sk-box"></span><span class="sk-hint"><i class="sk-block" style="width: 96%"></i><i class="sk-block" style="width: 72%"></i></span></div>
-            <div class="sk-actions"><span class="sk-block sk-button sk-button--main"></span><span class="sk-block sk-button"></span></div>
-        </div>
-    </div>
-
-    <div class="sk-credits">
-        <span class="sk-block sk-text" style="width: 9.5rem"></span>
-        <span class="sk-icons"><span class="sk-block sk-icon"></span><span class="sk-block sk-icon"></span><span class="sk-block sk-icon"></span></span>
+<!-- Shown until the editor mounts: the logo's three stones fall from above the screen and pile up, like the wallpaper grows. -->
+<!-- The linear() curves are damped springs sampled ahead of time, so the motion runs on CSS alone, before any script loads. -->
+<div class="ld" role="status" aria-label="Loading the editor">
+    <div class="ld-stage">
+        <span class="ld-shadow" aria-hidden="true"></span>
+        <svg class="ld-pile" viewBox="78 100 250 242" aria-hidden="true">
+            <g class="ld-stone ld-stone--1"><g class="ld-impact"><g class="ld-squash"><path transform="translate(140 290)" d="M-53.7 50L-32.2 17.2L-15.5 -7.4L3.1 -41L18.8 -7.9L34 21.4L53.7 50L0.9 47.4Z" /></g></g></g>
+            <g class="ld-stone ld-stone--2"><g class="ld-impact"><g class="ld-squash"><path transform="translate(260 290)" d="M-56 50L-34.9 15.4L-15.8 -13.5L8.9 -45.3L25.1 -13.4L38.5 16.5L56 50L0.8 50.1Z" /></g></g></g>
+            <g class="ld-stone ld-stone--3"><g class="ld-squash"><path transform="translate(200 178)" d="M-52.8 50L-35.3 15.3L-11.5 -16.4L10 -53L24.7 -18.7L40.7 15.7L52.8 50L-1.5 48.5Z" /></g></g>
+        </svg>
     </div>
 </div>
 <style>
-    :root { --sk-black: #000000; --sk-grouped: #1C1C1E; --sk-elevated: #2C2C2E; --sk-separator: rgba(84, 84, 88, 0.6); }
+    html, body { margin: 0; background: #000000; }
 
-    html, body { margin: 0; background: var(--sk-black); }
-
-    #__nuxt-loader, #cairn-loader { position: fixed; inset: 0; z-index: 100; overflow: hidden; background: var(--sk-black); transition: opacity .25s ease; }
+    #__nuxt-loader, #cairn-loader {
+        --fall: .52s;
+        --settle: linear(0, 0.059, 0.202, 0.393, 0.601, 0.799, 0.969, 1.101, 1.189, 1.236, 1.247, 1.229, 1.191, 1.143, 1.092, 1.044, 1.003, 0.972, 0.951, 0.941, 0.939, 0.944, 0.954, 0.966, 0.979, 0.991, 1.001, 1.008, 1.013, 1.015, 1.015, 1.013, 1.011, 1.008, 1.005, 1.002, 1, 1);
+        --squash: linear(0, 0.084, 0.288, 0.559, 0.842, 1.092, 1.279, 1.386, 1.415, 1.375, 1.287, 1.174, 1.057, 0.955, 0.88, 0.838, 0.828, 0.847, 0.884, 0.932, 0.98, 1.022, 1.052, 1.068, 1.071, 1.063, 1.047, 1.027, 1.007, 0.99, 0.978, 0.971, 0.971, 0.974, 0.981, 0.99, 0.998, 1.005, 1.01, 1.012, 1.012, 1.01, 1.008, 1.004, 1.001, 0.998, 1);
+        --impact: linear(0, 0.076, 0.259, 0.503, 0.761, 0.996, 1.181, 1.302, 1.356, 1.35, 1.299, 1.218, 1.126, 1.036, 0.961, 0.907, 0.878, 0.871, 0.883, 0.908, 0.94, 0.974, 1.003, 1.026, 1.041, 1.046, 1.045, 1.037, 1.027, 1.015, 1.003, 0.994, 0.987, 0.984, 0.983, 0.985, 0.989, 0.993, 0.997, 1.001, 1.004, 1);
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        overflow: hidden;
+        background: #000000;
+        transition: opacity .4s ease;
+    }
     #cairn-loader.is-leaving { opacity: 0; pointer-events: none; }
+    #cairn-loader.is-leaving .ld-stage { transform: scale(1.12); }
 
-    .sk {
-        display: grid;
-        grid-template-rows: 1fr auto;
-        grid-template-columns: minmax(0, max-content);
-        justify-content: center;
-        gap: 3rem;
-        max-width: 64rem;
-        min-height: 100dvh;
-        margin: 0 auto;
-        padding: env(safe-area-inset-top) max(env(safe-area-inset-right), 1rem) 0 max(env(safe-area-inset-left), 1rem);
-        box-sizing: border-box;
+    .ld { display: grid; place-items: center; height: 100%; }
+    .ld-stage { position: relative; transition: transform .4s cubic-bezier(0.23, 1, 0.32, 1); }
+    .ld-pile { display: block; width: 4.5rem; overflow: visible; }
+
+    .ld-stone, .ld-impact, .ld-squash { transform-box: fill-box; transform-origin: 50% 100%; }
+    .ld-stone { fill: #FFFFFF; stroke: #FFFFFF; stroke-width: 6; stroke-linejoin: round; }
+    .ld-stone--1 { --at: 0s; --tilt: -9deg; }
+    .ld-stone--2 { --at: .28s; --tilt: 7deg; }
+    .ld-stone--3 { --at: .6s; --tilt: -5deg; fill: #FF9F0A; stroke: #FF9F0A; }
+
+    .ld-stone {
+        animation:
+            ld-fall var(--fall) var(--at) cubic-bezier(0.55, 0.085, 0.68, 0.53) backwards,
+            ld-settle .75s calc(var(--at) + var(--fall)) var(--settle);
     }
+    .ld-squash { animation: ld-squash .93s calc(var(--at) + var(--fall)) var(--squash); }
+    .ld-impact { animation: ld-impact .82s calc(.6s + var(--fall)) var(--impact); }
+    .ld-stone--3 path { animation: ld-wait 1.4s 2.2s ease-in-out infinite; }
 
-    .sk-workspace {
-        display: grid;
-        grid-template-areas: "intro" "themes" "preview" "form";
-        grid-template-columns: minmax(0, 32rem);
-        gap: 1.5rem;
-        align-self: start;
-    }
-
-    .sk-block {
-        display: block;
-        border-radius: .375rem;
-        background: linear-gradient(90deg, var(--sk-grouped) 0%, var(--sk-elevated) 50%, var(--sk-grouped) 100%) 0 0 / 200% 100%;
-        animation: sk-shine 1.4s ease-in-out infinite;
-    }
-    @keyframes sk-shine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-    @media (prefers-reduced-motion: reduce) { .sk-block { animation: none; background: var(--sk-grouped); } }
-
-    .sk-text { height: .5rem; margin-block: .3375rem; border-radius: .25rem; }
-
-    .sk-intro {
-        grid-area: intro;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        padding: 1rem 0;
-        box-shadow: 0 0.5px 0 var(--sk-separator);
-    }
-    .sk-logo { width: 5.08rem; height: 1.25rem; }
-    .sk-tagline { display: grid; justify-items: end; }
-    .sk-tagline .sk-text { margin-block: .2375rem; }
-
-    .sk-themes { grid-area: themes; height: 3.375rem; border-radius: 50rem; }
-
-    .sk-preview { grid-area: preview; }
-    .sk-phone {
-        --screen: min(300px, calc(100vw - 72px));
-        --u: calc(var(--screen) / 402);
-        position: relative;
-        width: max-content;
-        margin: 0 auto;
-        padding: calc(3 * var(--u));
-        border-radius: calc(70.5 * var(--u));
-    }
-    .sk-screen {
-        display: block;
-        box-sizing: content-box;
-        width: var(--screen);
-        aspect-ratio: 402 / 874;
-        border: calc(5.5 * var(--u)) solid transparent;
-    }
-    .sk-key {
+    .ld-shadow {
         position: absolute;
-        left: calc(-3 * var(--u));
-        width: calc(3 * var(--u));
-        border-radius: calc(2 * var(--u)) 0 0 calc(2 * var(--u));
-    }
-    .sk-key--side {
-        top: calc(240 * var(--u));
-        left: auto;
-        right: calc(-3 * var(--u));
-        height: calc(95 * var(--u));
-        border-radius: 0 calc(2 * var(--u)) calc(2 * var(--u)) 0;
+        left: 50%;
+        bottom: -.4rem;
+        width: 5.5rem;
+        height: .75rem;
+        margin-left: -2.75rem;
+        border-radius: 50%;
+        background: radial-gradient(closest-side, rgba(255, 255, 255, .16), transparent);
+        animation: ld-shadow 1.12s ease-out both;
     }
 
-    .sk-form { grid-area: form; display: flex; flex-direction: column; gap: 1.5rem; width: 32rem; max-width: 100%; }
-    .sk-field { display: flex; flex-direction: column; gap: .5rem; }
-    .sk-label { display: block; height: 1.25rem; padding-block: .375rem; box-sizing: border-box; }
-    .sk-label i { width: 4.5rem; height: 100%; border-radius: .25rem; }
-    .sk-box { height: 2.75rem; border-radius: .625rem; }
-    .sk-box--date { height: 2.625rem; }
-    .sk-chips { display: flex; gap: .5rem; overflow: hidden; }
-    .sk-chip { flex: none; width: 5.5rem; height: 2.125rem; border-radius: 50rem; }
-    .sk-hint { display: grid; }
-    .sk-hint i { height: .5rem; margin-block: .31875rem; border-radius: .25rem; }
-    .sk-narrow { display: none; }
-    @media (max-width: 35.99rem) { .sk-narrow { display: block; } }
-
-    .sk-actions { display: flex; flex-direction: column; gap: .75rem; margin-top: .5rem; }
-    .sk-button { height: 3.125rem; border-radius: .75rem; }
-
-    .sk-credits {
-        display: flex;
-        align-self: end;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        margin-top: 1.5rem;
-        padding: 1.5rem 0;
-        box-shadow: 0 -0.5px 0 var(--sk-separator);
+    @keyframes ld-fall {
+        from { transform: translateY(-400vh) rotate(var(--tilt)); }
+        to { transform: rotate(calc(var(--tilt) * .4)); }
     }
-    .sk-icons { display: flex; gap: 1.25rem; }
-    .sk-icon { width: 1.25rem; height: 1.25rem; border-radius: 50rem; }
-
-    @media (min-width: 36rem) {
-        .sk { padding-inline: max(env(safe-area-inset-left), 1.5rem) max(env(safe-area-inset-right), 1.5rem); }
-        .sk-actions { flex-direction: row; }
-        .sk-button { width: 11.5625rem; }
-        .sk-button--main { flex: 1; }
+    @keyframes ld-settle {
+        from { transform: rotate(calc(var(--tilt) * .4)); }
+        to { transform: none; }
     }
-
-    @media (max-width: 47.99rem) {
-        .sk-phone { --screen: min(300px, 50vw); }
+    @keyframes ld-squash {
+        from { transform: scale(1.14, .8); }
+        to { transform: none; }
     }
-
-    @media (min-width: 48rem) {
-        .sk { justify-content: start; gap: 5rem; }
-        .sk-workspace {
-            grid-template-areas: "intro intro" "themes form" "preview form";
-            grid-template-rows: auto auto 1fr;
-            grid-template-columns: auto minmax(0, 32rem);
-            gap: 2rem 5rem;
-        }
-        .sk-intro { margin-bottom: 1.5rem; }
-        .sk-themes { align-self: end; width: 22.5rem; }
-        .sk-preview { align-self: start; }
-        .sk-credits { margin-top: 3rem; }
+    @keyframes ld-impact {
+        from { transform: translateY(10px) scale(1.04, .95); }
+        to { transform: none; }
     }
+    @keyframes ld-shadow {
+        0% { opacity: 0; transform: scaleX(.5); }
+        46% { opacity: .4; transform: scaleX(.7); }
+        71% { opacity: .7; transform: scaleX(.85); }
+        100% { opacity: 1; transform: none; }
+    }
+    @keyframes ld-wait { 50% { opacity: .6; } }
 
-    @media (display-mode: standalone) and (max-width: 47.99rem) {
-        .sk { padding-bottom: calc(3.75rem + 4rem + env(safe-area-inset-bottom)); }
-        .sk-themes {
-            position: fixed;
-            left: 50%;
-            bottom: max(env(safe-area-inset-bottom), 1rem);
-            z-index: 10;
-            width: min(32rem, calc(100% - 2rem));
-            height: 3.75rem;
-            translate: -50% 0;
-        }
+    @media (prefers-reduced-motion: reduce) {
+        .ld-stone, .ld-impact, .ld-squash, .ld-shadow, .ld-stone--3 path { animation: none; }
+        .ld-stage, #cairn-loader.is-leaving .ld-stage { transition: none; transform: none; }
     }
 </style>
