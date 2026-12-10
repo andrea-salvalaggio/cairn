@@ -2,8 +2,8 @@
 import { DEFAULT_ACCENT } from '@cairn/core'
 
 /**
- * Accent color: a swatch and hex code that open a popover with quick picks and the full picker,
- * like DateField's calendar. The form keeps a plain uppercase hex string.
+ * Accent color: a row of swatches, the last one opening the full picker for any other color.
+ * The form keeps a plain uppercase hex string.
  */
 defineOptions({ inheritAttrs: false })
 const model = defineModel<string>({ required: true })
@@ -23,117 +23,101 @@ const hex = computed({
     get: () => model.value.toUpperCase(),
     set: (value: string | undefined) => { if (value) model.value = value.toUpperCase() },
 })
+const custom = computed(() => !PRESETS.some(p => p.hex === hex.value))
+
+// ARIA radio group: Tab reaches only the checked swatch, arrows move and select.
+function onKeys(e: KeyboardEvent) {
+    const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key]
+    if (!step) return
+    e.preventDefault()
+    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+    const next = items[(items.indexOf(e.target as HTMLButtonElement) + step + items.length) % items.length]
+    next?.focus()
+    if (next?.dataset.hex) hex.value = next.dataset.hex
+}
 </script>
 
 <template>
-    <div class="color-field">
-        <UPopover :content="{ align: 'start', sideOffset: 8 }" modal>
-            <button type="button" class="color-trigger" v-bind="$attrs">
-                <span class="color-dot" :style="{ backgroundColor: hex }" />
-                <span class="color-hex">{{ hex }}</span>
-            </button>
+    <div class="color-field" role="radiogroup" v-bind="$attrs" @keydown="onKeys">
+        <button v-for="p in PRESETS" :key="p.hex" type="button" role="radio" class="color-swatch"
+            :aria-checked="p.hex === hex" :tabindex="p.hex === hex ? 0 : -1" :aria-label="p.name" :data-hex="p.hex"
+            :style="{ '--swatch': p.hex }" @click="hex = p.hex" />
+        <UPopover :content="{ align: 'end', sideOffset: 8 }" modal>
+            <button type="button" role="radio" class="color-swatch color-swatch--custom"
+                :aria-checked="custom" :tabindex="custom ? 0 : -1" :aria-label="custom ? `Custom color ${hex}` : 'Custom color'"
+                :style="custom ? { '--swatch': hex } : undefined" />
             <template #content>
                 <div class="color-panel">
-                    <div class="color-presets" role="group" aria-label="Quick colors">
-                        <button
-                            v-for="p in PRESETS"
-                            :key="p.hex"
-                            type="button"
-                            class="color-preset"
-                            :class="{ 'color-preset--active': p.hex === hex }"
-                            :style="{ backgroundColor: p.hex }"
-                            :aria-label="p.name"
-                            :aria-pressed="p.hex === hex"
-                            @click="hex = p.hex"
-                        />
-                    </div>
                     <UColorPicker v-model="hex" />
+                    <span class="color-hex">{{ hex }}</span>
                 </div>
             </template>
         </UPopover>
-        <button v-if="hex !== DEFAULT_ACCENT" type="button" class="color-reset" @click="hex = DEFAULT_ACCENT">
-            Reset
-        </button>
     </div>
 </template>
 
 <style lang="scss">
 .color-field {
     display: flex;
-    flex: 1;
-    align-items: center;
-    gap: $spacer-2;
-    min-width: 0;
+    flex-wrap: wrap;
+    gap: $spacer-3;
+    padding: 5px;
+    margin: -5px;
 }
 
-.color-trigger {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: $spacer-2;
-    height: $row-height;
+.color-swatch {
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 2.25rem;
     padding: $spacer-0;
-    font: inherit;
-    color: $label;
-    text-align: left;
     cursor: pointer;
     border: 0;
-    outline: none;
-    background: none;
-}
-
-.color-dot {
-    flex-shrink: 0;
-    width: 1.5rem;
-    height: 1.5rem;
     border-radius: $radius-pill;
-    box-shadow: inset 0 0 0 1px rgba($white, 0.2);
-}
+    background: var(--swatch);
+    box-shadow: inset 0 0 0 1px rgba($white, 0.15);
+    transition: box-shadow 150ms ease, transform 120ms $ease-out;
 
-.color-hex {
-    font-variant-numeric: tabular-nums;
-}
+    @include hover {
+        transform: scale(1.08);
+    }
 
-.color-reset {
-    flex-shrink: 0;
-    padding: $spacer-1 $spacer-0;
-    font: inherit;
-    font-size: $font-size-subhead;
-    color: $tint;
-    cursor: pointer;
-    border: 0;
-    background: none;
+    &[aria-checked="true"] {
+        box-shadow: 0 0 0 3px $bg, 0 0 0 5px var(--swatch);
+    }
+
+    &:active {
+        transform: scale(0.92);
+    }
+
+    &:focus-visible {
+        outline: 2px solid $label;
+        outline-offset: 4px;
+    }
+
+    @include reduced-motion {
+        transition: none;
+    }
+
+    &--custom {
+        background: var(--swatch, conic-gradient(#FF453A, #FF9F0A, #FFD60A, #30D158, #40C8E0, #0A84FF, #BF5AF2, #FF375F, #FF453A));
+
+        &[aria-checked="true"] {
+            box-shadow: 0 0 0 3px $bg, 0 0 0 5px $label;
+        }
+    }
 }
 
 .color-panel {
     display: flex;
     flex-direction: column;
-    gap: $spacer-3;
+    align-items: center;
+    gap: $spacer-2;
     padding: $spacer-3;
 }
 
-.color-presets {
-    display: flex;
-    justify-content: space-between;
-    gap: $spacer-2;
-}
-
-.color-preset {
-    width: 1.5rem;
-    height: 1.5rem;
-    padding: $spacer-0;
-    cursor: pointer;
-    border: 0;
-    border-radius: $radius-pill;
-    transition: transform 120ms $ease-out;
-
-    &--active {
-        outline: 2px solid $label;
-        outline-offset: 2px;
-    }
-
-    &:active {
-        transform: scale(0.9);
-    }
+.color-hex {
+    font-size: $font-size-subhead;
+    font-variant-numeric: tabular-nums;
+    color: $label-muted;
 }
 </style>

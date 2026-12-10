@@ -100,26 +100,6 @@ const themeIndex = computed(() => themes.findIndex(t => t.value === form.theme))
 
 const PREVIEW_BG = '#0C0A09'
 
-// The style row fades at an edge only while there is more to scroll that way, so a cut-off chip reads as "more".
-const picker = useTemplateRef<HTMLElement>('picker')
-const fade = reactive({ start: false, end: false })
-function updateFade() {
-    const el = picker.value
-    if (!el) return
-    // A couple of pixels of slack: high-density screens report fractional scroll positions.
-    fade.start = el.scrollLeft > 2
-    fade.end = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
-}
-onMounted(() => {
-    updateFade()
-    // Chip widths change once the web fonts arrive.
-    document.fonts.ready.then(updateFade)
-    window.addEventListener('resize', updateFade)
-})
-onBeforeUnmount(() => window.removeEventListener('resize', updateFade))
-// The row only exists on the Style step.
-watch(picker, updateFade, { flush: 'post' })
-
 // The wallpaper font has no emoji and the iOS emoji key can't be hidden, so emoji are dropped as they're typed or pasted.
 const emojiBlocked = ref(false)
 function onTitleInput(event: Event) {
@@ -284,22 +264,19 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
 
                     <div class="field">
                         <span id="style-label" class="field-label">Style</span>
-                        <!-- Each name is set in its own font, like Instagram's text styles; the row scrolls sideways on phones. -->
-                        <div ref="picker" class="font-picker" :class="{ 'fade-start': fade.start, 'fade-end': fade.end }" role="radiogroup" aria-labelledby="style-label"
-                            @keydown="onRadioKeys" @scroll.passive="updateFade">
+                        <div class="font-grid" role="radiogroup" aria-labelledby="style-label" @keydown="onRadioKeys">
                             <button v-for="f in TITLE_FONTS" :key="f.id" type="button" role="radio"
                                 :aria-checked="form.font === f.id" :tabindex="form.font === f.id ? 0 : -1"
-                                class="font-chip" :style="{ fontFamily: `'${f.family}', sans-serif`, fontWeight: f.weight, fontStyle: 'italic' in f ? 'italic' : 'normal' }"
-                                @click="form.font = f.id">
-                                {{ f.label }}
+                                class="font-tile" @click="form.font = f.id">
+                                <span class="font-tile-sample" aria-hidden="true" :style="{ fontFamily: `'${f.family}', sans-serif`, fontWeight: f.weight, fontStyle: 'italic' in f ? 'italic' : 'normal' }">Aa</span>
+                                <span class="font-tile-name">{{ f.label }}</span>
                             </button>
                         </div>
                     </div>
 
                     <div class="field">
                         <span id="accent-label" class="field-label">Color</span>
-                        <span class="field-box"><ColorField v-model="form.accent" aria-labelledby="accent-label" /></span>
-                        <p class="field-hint">Colors the current stone.</p>
+                        <ColorField v-model="form.accent" aria-labelledby="accent-label" />
                     </div>
                 </div>
 
@@ -754,61 +731,26 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     }
 }
 
-.font-picker {
-    display: flex;
+.font-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: $spacer-2;
-    padding: 4px;
-    margin: -4px;
-    overflow-x: auto;
-    scroll-snap-type: x proximity;
-    scroll-padding-inline: 4px;
-    scrollbar-width: none;
-    --fade-start: 0px;
-    --fade-end: 0px;
-    mask-image: linear-gradient(to right, transparent, $black var(--fade-start), $black calc(100% - var(--fade-end)), transparent);
-    transition: --fade-start 200ms ease, --fade-end 200ms ease;
-
-    &.fade-start {
-        --fade-start: 2.5rem;
-    }
-
-    &.fade-end {
-        --fade-end: 2.5rem;
-    }
-
-    &::-webkit-scrollbar {
-        display: none;
-    }
-
-    @include reduced-motion {
-        transition: none;
-    }
 }
 
-@property --fade-start {
-    syntax: '<length>';
-    inherits: false;
-    initial-value: 0px;
-}
-
-@property --fade-end {
-    syntax: '<length>';
-    inherits: false;
-    initial-value: 0px;
-}
-
-.font-chip {
-    flex-shrink: 0;
-    height: $segment-height + 0.25rem;
-    padding: $spacer-0 $spacer-3 + 0.125rem;
-    font-size: $font-size-subhead;
+.font-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: $spacer-1;
+    min-width: 0;
+    height: 5rem;
+    padding: $spacer-0 $spacer-1;
     color: $label;
-    white-space: nowrap;
     cursor: pointer;
     border: 1.5px solid $field-border;
-    border-radius: $radius-pill;
+    border-radius: $field-radius;
     background-color: $surface;
-    scroll-snap-align: start;
     transition: border-color 150ms ease, transform 120ms $ease-out;
 
     @include hover {
@@ -817,6 +759,10 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
 
     &[aria-checked="true"] {
         border-color: $tint;
+
+        .font-tile-name {
+            color: $label;
+        }
     }
 
     &:active {
@@ -831,6 +777,21 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     @include reduced-motion {
         transition: none;
     }
+}
+
+.font-tile-sample {
+    font-size: 1.5rem;
+    line-height: 1.2;
+}
+
+.font-tile-name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.75rem;
+    color: $label-muted;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: color 150ms ease;
 }
 
 .steps {
