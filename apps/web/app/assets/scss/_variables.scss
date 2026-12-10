@@ -27,14 +27,16 @@ $bg: $black;
 $grouped: #1C1C1E;
 $elevated: #2C2C2E;
 $surface: #111113;
-$surface-border: #1F1F22;
 $gray: #636366;
 $gray-2: #48484A;
+$field-border: $elevated;
+$field-border-hover: $gray-2;
 $fill: rgba(118, 118, 128, 0.24);
 $separator: rgba(84, 84, 88, 0.6);
 $label: $white;
 $label-secondary: rgba(235, 235, 245, 0.6);
 $label-tertiary: rgba(235, 235, 245, 0.3);
+$label-quaternary: rgba(235, 235, 245, 0.16);
 $label-muted: #8E8E93;
 $label-subtle: #A1A1A6;
 $tint: var(--tint);
@@ -55,6 +57,7 @@ $spacer-6: 3rem;
 $spacer-7: 4rem;
 $spacer-8: 5rem;
 
+$field-radius: 1rem;
 $radius-1: .375rem;
 $radius-2: .4375rem;
 $radius-3: .5625rem;
@@ -87,6 +90,14 @@ $phone-landscape: "(orientation: landscape) and (max-height: 30rem)";
 @mixin down($bp) {
     @media (max-width: $bp - .00125rem) {
         @content;
+    }
+}
+
+@mixin hover {
+    @media (hover: hover) and (pointer: fine) {
+        &:hover {
+            @content;
+        }
     }
 }
 

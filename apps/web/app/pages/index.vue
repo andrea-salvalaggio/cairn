@@ -6,6 +6,7 @@ import {
     DEFAULT_DEVICE,
     DEFAULT_TITLE_FONT,
     TITLE_FONTS,
+    buildModel,
     type TitleFontId,
     type ThemeId,
     deviceModels,
@@ -163,6 +164,8 @@ const result = computed<{ config?: Config, svg?: string, error?: ConfigError }>(
 // Hidden while a date is missing: the error could come from an example date the user never typed.
 const fieldError = (field: keyof Config) => (!missingDate.value && result.value.error?.field === field ? result.value.error.message : undefined)
 
+// The wallpaper's own counter, read back under the date once it is the user's real date.
+const counter = computed(() => (result.value.config && !missingDate.value ? buildModel(result.value.config, today.value).counter.join(' · ') : ''))
 const device = computed(() => getDevice(result.value.config?.device ?? DEFAULT_DEVICE))
 // An example date makes a preview, never a link or a download.
 const pngPath = computed(() => (result.value.config && !missingDate.value ? `/w/${encodeConfig(result.value.config)}.png` : undefined))
@@ -249,27 +252,24 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
                         <p class="step-sub">{{ themes[themeIndex]!.explain }}</p>
                     </header>
                     <div v-if="form.theme === 'birthday'" class="field">
-                        <span id="birth-label" class="field-label">Birthday</span>
-                        <span class="field-box" :class="{ 'is-invalid': fieldError('birthDate') }"><DateField v-model="form.birthDate" aria-labelledby="birth-label" /></span>
+                        <DateField v-model="form.birthDate" legend="Birthday" :invalid="!!fieldError('birthDate')" />
                         <p v-if="fieldError('birthDate')" class="field-hint field-error" role="alert">{{ fieldError('birthDate') }}</p>
                     </div>
                     <div v-else-if="form.theme === 'anniversary'" class="field">
-                        <span id="anniversary-label" class="field-label">Together since</span>
-                        <span class="field-box" :class="{ 'is-invalid': fieldError('startDate') }"><DateField v-model="form.anniversaryDate" aria-labelledby="anniversary-label" /></span>
+                        <DateField v-model="form.anniversaryDate" legend="Together since" :invalid="!!fieldError('startDate')" />
                         <p v-if="fieldError('startDate')" class="field-hint field-error" role="alert">{{ fieldError('startDate') }}</p>
                     </div>
                     <template v-else>
                         <div class="field">
-                            <span id="target-label" class="field-label">Target date</span>
-                            <span class="field-box" :class="{ 'is-invalid': fieldError('targetDate') }"><DateField v-model="form.goalTarget" aria-labelledby="target-label" /></span>
+                            <DateField v-model="form.goalTarget" legend="Target date" :invalid="!!fieldError('targetDate')" />
                             <p v-if="fieldError('targetDate')" class="field-hint field-error" role="alert">{{ fieldError('targetDate') }}</p>
                         </div>
                         <div class="field">
-                            <span id="start-label" class="field-label">Counting from</span>
-                            <span class="field-box" :class="{ 'is-invalid': fieldError('startDate') }"><DateField v-model="form.goalStart" aria-labelledby="start-label" /></span>
+                            <DateField v-model="form.goalStart" legend="Counting from" :invalid="!!fieldError('startDate')" />
                             <p v-if="fieldError('startDate')" class="field-hint field-error" role="alert">{{ fieldError('startDate') }}</p>
                         </div>
                     </template>
+                    <p v-if="counter" class="date-counter" aria-live="polite">{{ counter }}</p>
                 </div>
 
                 <div v-else-if="step === 2" key="style" class="fields">
@@ -665,6 +665,17 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     color: $label-subtle;
 }
 
+.date-counter {
+    align-self: flex-start;
+    margin: $spacer-0;
+    padding: 0.375rem $spacer-3;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, $tint 15%, transparent);
+    font-size: 0.875rem;
+    font-weight: $font-weight-semibold;
+    color: $tint;
+}
+
 .type-list {
     display: flex;
     flex-direction: column;
@@ -682,10 +693,14 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     text-align: left;
     color: $label;
     cursor: pointer;
-    border: 1.5px solid $surface-border;
-    border-radius: 1.125rem;
+    border: 1.5px solid $field-border;
+    border-radius: $field-radius;
     background-color: $surface;
     transition: border-color 200ms ease, transform 120ms $ease-out;
+
+    @include hover {
+        border-color: $field-border-hover;
+    }
 
     &[aria-checked="true"] {
         border-color: $tint;
@@ -790,16 +805,18 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     color: $label;
     white-space: nowrap;
     cursor: pointer;
-    border: 1px solid rgba($white, 0.1);
+    border: 1.5px solid $field-border;
     border-radius: $radius-pill;
-    background-color: rgba($white, 0.05);
+    background-color: $surface;
     scroll-snap-align: start;
-    transition: background-color 150ms ease, color 150ms ease, transform 120ms $ease-out;
+    transition: border-color 150ms ease, transform 120ms $ease-out;
+
+    @include hover {
+        border-color: $field-border-hover;
+    }
 
     &[aria-checked="true"] {
-        border-color: $white;
-        color: $black;
-        background-color: $white;
+        border-color: $tint;
     }
 
     &:active {
