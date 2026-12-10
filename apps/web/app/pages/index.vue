@@ -36,6 +36,21 @@ const themes: { label: string, value: ThemeId, blurb: string, question: string, 
     { label: 'Goal', value: 'goal', blurb: 'One stone per day to a goal', question: 'When is the big day?', explain: 'One stone per day, the colored one is today. Longer goals switch to weeks or months.' },
 ]
 const models = deviceModels()
+const featuredModels = (() => {
+    const cards = ['iPhone 17', 'iPhone Air', 'iPhone 18 Pro', 'iPhone 18 Pro Max'].map((model) => {
+        const device = getDevice(models.find(m => m.model === model)!.deviceId)
+        return { model, name: model.replace('iPhone ', ''), size: device.label.replace('"', '″'), width: device.width / device.scale, height: device.height / device.scale }
+    })
+    const stretch = (value: number, all: number[], from: number, to: number) =>
+        from + ((value - Math.min(...all)) / (Math.max(...all) - Math.min(...all) || 1)) * (to - from)
+    return cards.map(c => ({
+        ...c,
+        outline: {
+            width: `${stretch(c.width, cards.map(x => x.width), 1.75, 2.75)}rem`,
+            height: `${stretch(c.height, cards.map(x => x.height), 3.75, 5.25)}rem`,
+        },
+    }))
+})()
 
 const initialToday = todayInTimeZone(detectedZone)
 const plusDays = (days: number) => todayInTimeZone('UTC', new Date(Date.parse(`${initialToday}T12:00:00Z`) + days * 86_400_000))
@@ -45,7 +60,7 @@ const defaultTitles: Record<ThemeId, string> = { birthday: 'My life in years', a
 
 const form = reactive({
     theme: 'birthday' as ThemeId,
-    model: models.find(m => m.deviceId === DEFAULT_DEVICE)!.model,
+    model: 'iPhone 18 Pro',
     timeZone: detectedZone,
     titles: { ...defaultTitles },
     font: DEFAULT_TITLE_FONT as TitleFontId,
@@ -94,6 +109,9 @@ function onRadioKeys(e: KeyboardEvent) {
     next?.focus()
     next?.click()
 }
+
+// Tab lands on the checked card, or the first one while an older model is picked from the list.
+const tabbableCard = computed(() => Math.max(0, featuredModels.findIndex(m => m.model === form.model)))
 
 const today = computed(() => todayInTimeZone(form.timeZone, now.value))
 const themeIndex = computed(() => themes.findIndex(t => t.value === form.theme))
@@ -285,8 +303,19 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
                         <h2 ref="stepTitle" class="step-title" tabindex="-1">Which iPhone?</h2>
                         <p class="step-sub">We render it at the exact pixel size of your screen.</p>
                     </header>
+                    <div class="device-list" role="radiogroup" aria-label="iPhone model" @keydown="onRadioKeys">
+                        <button v-for="(m, i) in featuredModels" :key="m.model" type="button" role="radio"
+                            :aria-checked="form.model === m.model" :tabindex="i === tabbableCard ? 0 : -1"
+                            :aria-label="m.model" class="device-card" @click="form.model = m.model">
+                            <span class="device-card-phone" aria-hidden="true" :style="m.outline" />
+                            <span class="device-card-text" aria-hidden="true">
+                                <span class="device-card-name">{{ m.name }}</span>
+                                <span class="device-card-size">{{ m.size }}</span>
+                            </span>
+                        </button>
+                    </div>
                     <label class="field">
-                        <span class="field-label">iPhone</span>
+                        <span class="field-label">Or pick your model</span>
                         <span class="field-box">
                             <select v-model="form.model" class="field-input">
                                 <option v-for="m in models" :key="m.model" :value="m.model">{{ m.model }}</option>
@@ -311,7 +340,7 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
                     <p v-if="result.error && !result.error.field" class="ios-footnote form-error" role="alert">{{ result.error.message }}</p>
                 </Transition>
 
-                <div class="actions">
+                <div class="actions" :class="{ 'actions--final': step === steps.length - 1 }">
                     <button v-if="step > 0" type="button" class="ios-button actions-back" aria-label="Back" @click="step--" @pointermove="trackGlow">
                         <UIcon name="i-lucide-chevron-left" class="ios-icon actions-back-icon" />
                         <span class="actions-back-label">Back</span>
@@ -321,16 +350,17 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
                         Continue
                     </button>
                     <template v-else>
-                        <button type="button" class="ios-button ios-button--filled actions-main" :disabled="!pngPath"
+                        <button type="button" class="ios-button ios-button--filled actions-main" aria-label="Set up your wallpaper" :disabled="!pngPath"
                             @click="guideOpen = true" @pointermove="trackGlow">
-                            <UIcon name="i-heroicons-sparkles-20-solid" class="ios-icon" /> Set up your wallpaper
+                            <UIcon name="i-heroicons-sparkles-20-solid" class="ios-icon" /> Set up<span class="actions-wide"> wallpaper</span>
                         </button>
                         <a :href="pngPath" :aria-disabled="!pngPath" download="cairn-wallpaper.png"
                             class="ios-button ios-button--tinted actions-download" @click="onDownload" @pointermove="trackGlow">
                             <Transition name="swap" mode="out-in">
                                 <span :key="downloaded ? 'done' : 'idle'" class="ios-button-content">
                                     <UIcon :name="downloaded ? 'i-lucide-check' : 'i-lucide-arrow-down-to-line'" class="ios-icon" />
-                                    {{ downloaded ? 'Downloaded' : 'Download PNG' }}
+                                    <template v-if="downloaded">Downloaded</template>
+                                    <template v-else>Download<span class="actions-wide"> PNG</span></template>
                                 </span>
                             </Transition>
                         </a>
@@ -794,6 +824,82 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     transition: color 150ms ease;
 }
 
+.device-list {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: $spacer-2;
+}
+
+.device-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: $spacer-3;
+    min-width: 0;
+    padding: $spacer $spacer-1;
+    color: $label;
+    cursor: pointer;
+    border: 1.5px solid $field-border;
+    border-radius: $field-radius;
+    background-color: $surface;
+    transition: border-color 150ms ease, transform 120ms $ease-out;
+
+    @include hover {
+        border-color: $field-border-hover;
+    }
+
+    &[aria-checked="true"] {
+        border-color: $tint;
+
+        .device-card-phone {
+            border-color: $tint;
+        }
+    }
+
+    &:active {
+        transform: scale(0.97);
+    }
+
+    &:focus-visible {
+        outline: 2px solid $tint;
+        outline-offset: 2px;
+    }
+
+    @include reduced-motion {
+        transition: none;
+    }
+}
+
+.device-card-phone {
+    flex-shrink: 0;
+    border: 2px solid $gray;
+    border-radius: 0.625rem;
+    transition: border-color 150ms ease;
+}
+
+.device-card-text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 100%;
+}
+
+.device-card-size {
+    font-family: $font-mono;
+    font-size: 0.75rem;
+    color: $label-muted;
+}
+
+.device-card-name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.875rem;
+    font-weight: $font-weight-semibold;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .steps {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -931,6 +1037,26 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
         padding: $spacer-0 1.75rem;
         font-size: $font-size-subhead;
         border-radius: $radius-pill;
+    }
+}
+
+.actions--final {
+    display: grid;
+    grid-template-columns: auto repeat(2, minmax(0, 1fr));
+
+    .actions-main,
+    .actions-download {
+        min-width: 0;
+        padding-inline: $spacer;
+        white-space: nowrap;
+    }
+}
+
+.actions-wide {
+    display: none;
+
+    @include up($bp-sm) {
+        display: inline;
     }
 }
 
