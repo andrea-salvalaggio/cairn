@@ -165,7 +165,7 @@ const fieldError = (field: keyof Config) => (!missingDate.value && result.value.
 // The wallpaper's own counter, read back under the date once it is the user's real date.
 const counter = computed(() => (result.value.config && !missingDate.value ? buildModel(result.value.config, today.value).counter.join(' · ') : ''))
 const device = computed(() => getDevice(result.value.config?.device ?? DEFAULT_DEVICE))
-// An example date makes a preview, never a link or a download.
+// An example date makes a preview, never a live link.
 const pngPath = computed(() => (result.value.config && !missingDate.value ? `/w/${encodeConfig(result.value.config)}.png` : undefined))
 const liveUrl = computed(() => (pngPath.value ? new URL(pngPath.value, window.location.origin).toString() : ''))
 const guideOpen = ref(false)
@@ -186,9 +186,6 @@ const contacts = [
     { label: 'GitHub', icon: 'i-fa7-brands-github', href: 'https://github.com/andrea-salvalaggio' },
 ]
 
-// The download gives no sign of its own, so the button says it started for a moment.
-const downloaded = ref(false)
-let resetDownloaded: ReturnType<typeof setTimeout> | undefined
 // The hover glow sits under the pointer: CSS reads the position from these two variables.
 function trackGlow(event: PointerEvent) {
     if (event.pointerType !== 'mouse') return
@@ -197,13 +194,6 @@ function trackGlow(event: PointerEvent) {
     button.style.setProperty('--mx', `${event.clientX - rect.left}px`)
     button.style.setProperty('--my', `${event.clientY - rect.top}px`)
 }
-
-function onDownload() {
-    downloaded.value = true
-    clearTimeout(resetDownloaded)
-    resetDownloaded = setTimeout(() => (downloaded.value = false), 2000)
-}
-onBeforeUnmount(() => clearTimeout(resetDownloaded))
 </script>
 
 <template>
@@ -340,7 +330,7 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
                     <p v-if="result.error && !result.error.field" class="ios-footnote form-error" role="alert">{{ result.error.message }}</p>
                 </Transition>
 
-                <div class="actions" :class="{ 'actions--final': step === steps.length - 1 }">
+                <div class="actions">
                     <button v-if="step > 0" type="button" class="ios-button actions-back" aria-label="Back" @click="step--" @pointermove="trackGlow">
                         <UIcon name="i-lucide-chevron-left" class="ios-icon actions-back-icon" />
                         <span class="actions-back-label">Back</span>
@@ -349,22 +339,10 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
                         @click="step++" @pointermove="trackGlow">
                         Continue
                     </button>
-                    <template v-else>
-                        <button type="button" class="ios-button ios-button--filled actions-main" aria-label="Set up your wallpaper" :disabled="!pngPath"
-                            @click="guideOpen = true" @pointermove="trackGlow">
-                            <UIcon name="i-heroicons-sparkles-20-solid" class="ios-icon" /> Set up<span class="actions-wide"> wallpaper</span>
-                        </button>
-                        <a :href="pngPath" :aria-disabled="!pngPath" download="cairn-wallpaper.png"
-                            class="ios-button ios-button--tinted actions-download" @click="onDownload" @pointermove="trackGlow">
-                            <Transition name="swap" mode="out-in">
-                                <span :key="downloaded ? 'done' : 'idle'" class="ios-button-content">
-                                    <UIcon :name="downloaded ? 'i-lucide-check' : 'i-lucide-arrow-down-to-line'" class="ios-icon" />
-                                    <template v-if="downloaded">Downloaded</template>
-                                    <template v-else>Download<span class="actions-wide"> PNG</span></template>
-                                </span>
-                            </Transition>
-                        </a>
-                    </template>
+                    <button v-else type="button" class="ios-button ios-button--filled actions-main" :disabled="!pngPath"
+                        @click="guideOpen = true" @pointermove="trackGlow">
+                        <UIcon name="i-heroicons-sparkles-20-solid" class="ios-icon" /> Set up your wallpaper
+                    </button>
                 </div>
             </section>
         </div>
@@ -1040,26 +1018,6 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     }
 }
 
-.actions--final {
-    display: grid;
-    grid-template-columns: auto repeat(2, minmax(0, 1fr));
-
-    .actions-main,
-    .actions-download {
-        min-width: 0;
-        padding-inline: $spacer;
-        white-space: nowrap;
-    }
-}
-
-.actions-wide {
-    display: none;
-
-    @include up($bp-sm) {
-        display: inline;
-    }
-}
-
 .actions .actions-back {
     flex-shrink: 0;
     width: $pill-height;
@@ -1085,14 +1043,6 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
 
     @include up($bp-sm) {
         display: inline;
-    }
-}
-
-.actions-download {
-    flex-basis: 100%;
-
-    @include up($bp-sm) {
-        flex-basis: auto;
     }
 }
 
@@ -1170,16 +1120,6 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
 @media (min-width: $bp-sm) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
     .actions .ios-button:hover .ios-icon {
         transform: scale(1.2);
-    }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    .actions-download .swap-enter-active .ios-icon {
-        transition: transform 180ms $ease-out;
-    }
-
-    .actions-download .swap-enter-from .ios-icon {
-        transform: scale(0.8);
     }
 }
 </style>
