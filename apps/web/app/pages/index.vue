@@ -187,15 +187,6 @@ const contacts = [
     { label: 'LinkedIn', icon: 'i-fa7-brands-linkedin-in', href: 'https://linkedin.com/in/andrea-salvalaggio' },
     { label: 'GitHub', icon: 'i-fa7-brands-github', href: 'https://github.com/andrea-salvalaggio' },
 ]
-
-// The hover glow sits under the pointer: CSS reads the position from these two variables.
-function trackGlow(event: PointerEvent) {
-    if (event.pointerType !== 'mouse') return
-    const button = event.currentTarget as HTMLElement
-    const rect = button.getBoundingClientRect()
-    button.style.setProperty('--mx', `${event.clientX - rect.left}px`)
-    button.style.setProperty('--my', `${event.clientY - rect.top}px`)
-}
 </script>
 
 <template>
@@ -335,7 +326,7 @@ function trackGlow(event: PointerEvent) {
                 </Transition>
 
                 <div class="actions">
-                    <button v-if="step > 0" type="button" class="ios-button actions-back" aria-label="Back" @click="step--" @pointermove="trackGlow">
+                    <button v-if="step > 0" type="button" class="ios-button ios-button--outline actions-back" aria-label="Back" @click="step--" @pointermove="trackGlow">
                         <UIcon name="i-lucide-chevron-left" class="ios-icon actions-back-icon" />
                         <span class="actions-back-label">Back</span>
                     </button>
@@ -1049,22 +1040,12 @@ function trackGlow(event: PointerEvent) {
         margin-top: auto;
         padding-top: $spacer-6;
     }
-
-    .ios-button {
-        height: $pill-height;
-        padding: $spacer-0 1.75rem;
-        font-size: $font-size-subhead;
-        border-radius: $radius-pill;
-    }
 }
 
 .actions .actions-back {
     flex-shrink: 0;
     width: $pill-height;
     padding: $spacer-0;
-    color: $label;
-    border: 1px solid $elevated;
-    background-color: transparent;
 
     @include up($bp-sm) {
         width: auto;
@@ -1110,56 +1091,4 @@ function trackGlow(event: PointerEvent) {
     }
 }
 
-.actions .ios-button {
-    --glow-fill: rgba(255, 255, 255, 0.06);
-    --glow-edge: rgba(255, 255, 255, 0.45);
-    position: relative;
-    isolation: isolate;
-
-    &::before,
-    &::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        border-radius: inherit;
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 240ms ease;
-    }
-
-    &::before {
-        z-index: -1;
-        background: radial-gradient(9rem circle at var(--mx, 50%) var(--my, 50%), var(--glow-fill), transparent 70%);
-    }
-
-    &::after {
-        padding: 1px;
-        background: radial-gradient(6rem circle at var(--mx, 50%) var(--my, 50%), var(--glow-edge), transparent 70%);
-        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-        -webkit-mask-composite: xor;
-        mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-    }
-}
-
-.actions .ios-button--filled {
-    --glow-fill: rgba(255, 255, 255, 0.3);
-    --glow-edge: rgba(255, 255, 255, 0.8);
-}
-
-.actions .ios-icon {
-    transition: transform 200ms $ease-out;
-}
-
-@media (min-width: $bp-sm) and (hover: hover) and (pointer: fine) {
-    .actions .ios-button:hover::before,
-    .actions .ios-button:hover::after {
-        opacity: 1;
-    }
-}
-
-@media (min-width: $bp-sm) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .actions .ios-button:hover .ios-icon {
-        transform: scale(1.2);
-    }
-}
 </style>
