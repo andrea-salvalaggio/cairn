@@ -21,14 +21,17 @@ export default defineNuxtConfig({
 
     // The editor depends on the visitor's clock and time zone, so it renders on the client.
     routeRules: { '/': { ssr: false } },
-    // Skeleton of the editor shown until it mounts. Explicit path: the default lookup adds an extra app/ to srcDir.
-    spaLoadingTemplate: 'spa-loading-template.html',
+    // No loading screen: the editor appears as soon as it mounts.
+    spaLoadingTemplate: false,
 
     // The preview draws the wallpaper SVG in the browser: load the fonts the server renders with, so the two match.
     // Global, so the style picker can show each name in its own font before the style is chosen.
     fonts: {
         families: [
             { name: 'Geist', provider: 'google', weights: [400, 700], global: true },
+            { name: 'Inter', provider: 'google', weights: [400, 500, 600], global: true },
+            { name: 'Bricolage Grotesque', provider: 'google', weights: [700], global: true },
+            { name: 'Geist Mono', provider: 'google', weights: [400, 500], global: true },
             ...TITLE_FONTS.filter(f => f.family !== 'Geist').map(f => ({ name: f.family, provider: 'google' as const, weights: [f.weight], styles: ['italic' in f ? 'italic' as const : 'normal' as const], global: true })),
         ],
     },

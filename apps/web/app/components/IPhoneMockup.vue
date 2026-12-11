@@ -6,7 +6,8 @@ import type { Device } from '@cairn/core'
  * so the frame, island and clock keep real proportions on every model.
  */
 // theme keys the wallpaper: a new theme crossfades, while color and date edits update in place.
-const props = defineProps<{ device: Device, svg?: string, theme?: string, timeZone: string, now: Date }>()
+// focus lights one part of the wallpaper and dims the rest: the pile of stones, the title with its counter, or the title alone.
+const props = defineProps<{ device: Device, svg?: string, theme?: string, timeZone: string, now: Date, focus?: 'dots' | 'heading' | 'title' }>()
 
 // Display corner radius in points per resolution group (measured values published for each model).
 const CORNER: Record<string, number> = {
@@ -30,7 +31,32 @@ const time = computed(() =>
 const hours = computed(() => time.value.slice(0, 2))
 const minutes = computed(() => time.value.slice(-2))
 
+// The spotlight reads where the part sits in the rendered SVG, so it follows every theme, date and device.
+const screen = useTemplateRef<HTMLElement>('screen')
+// Fractions of the screen. With no focus the dimming fades out and the hole stays put, ready to glide to the next part.
+const spot = ref({ left: 0, top: 0, right: 1, bottom: 1, on: false })
+const FOCUS = { dots: ['#dots'], heading: ['#title', '#counter'], title: ['#title'] } as const
+// Room around the part, in fractions of the screen width.
+const PAD = 0.04
+function aim() {
+    // During a theme crossfade the incoming wallpaper is the last one.
+    const svg = [...(screen.value?.querySelectorAll<SVGSVGElement>('.wallpaper svg') ?? [])].at(-1)
+    const { width: W, height: H } = svg?.viewBox.baseVal ?? { width: 0, height: 0 }
+    const boxes = props.focus && svg ? FOCUS[props.focus].map(id => svg.querySelector<SVGGraphicsElement>(id)?.getBBox()).filter(b => b?.width) : []
+    if (!W || !boxes.length) return (spot.value = { ...spot.value, on: false })
+    const padY = PAD * W / H
+    spot.value = {
+        left: Math.min(...boxes.map(b => b!.x)) / W - PAD,
+        right: Math.max(...boxes.map(b => b!.x + b!.width)) / W + PAD,
+        top: Math.min(...boxes.map(b => b!.y)) / H - padY,
+        bottom: Math.max(...boxes.map(b => b!.y + b!.height)) / H + padY,
+        on: true,
+    }
+}
+watch(() => [props.focus, props.svg, props.device.id], () => nextTick(aim), { immediate: true, flush: 'post' })
+
 // English like the rest of the site, whatever the browser locale: "Tuesday, November 17".
+
 const date = computed(() =>
     new Intl.DateTimeFormat('en-US', { weekday: 'long', day: 'numeric', month: 'long', timeZone: props.timeZone }).format(props.now))
 </script>
@@ -47,13 +73,12 @@ const date = computed(() =>
         <span class="key key--volume-down" />
         <span class="key key--side" />
 
-        <div class="screen">
+        <div ref="screen" class="screen">
             <Transition name="wallpaper">
                 <div v-if="svg" :key="theme" class="wallpaper" v-html="svg" />
             </Transition>
 
             <div class="lock" aria-hidden="true">
-                <div class="cutout" />
 
                 <div class="status">
                     <svg viewBox="0 0 18 12" class="status-icon"><rect x="0" y="7.5" width="3.4" height="4.5" rx="1.2" /><rect x="4.9" y="5" width="3.4" height="7" rx="1.2" /><rect x="9.8" y="2.5" width="3.4" height="9.5" rx="1.2" /><rect x="14.6" y="0" width="3.4" height="12" rx="1.2" opacity=".35" /></svg>
@@ -76,6 +101,13 @@ const date = computed(() =>
                 </span>
                 <span class="home" />
             </div>
+            <div
+                class="spot"
+                :class="{ 'is-on': spot.on }"
+                :style="{ left: `${spot.left * 100}%`, top: `${spot.top * 100}%`, right: `${(1 - spot.right) * 100}%`, bottom: `${(1 - spot.bottom) * 100}%` }"
+                aria-hidden="true"
+            />
+            <div class="cutout" aria-hidden="true" />
         </div>
     </figure>
 </template>
@@ -150,6 +182,28 @@ $key-dark: #3A3937;
     border: var(--bezel) solid $black;
     border-radius: calc(var(--u) * var(--r) + var(--bezel));
     background-color: $black;
+}
+
+.spot {
+    position: absolute;
+    border-radius: pt(14);
+    pointer-events: none;
+    box-shadow:
+        0 0 0 pt(1.5) transparent,
+        0 0 pt(18) pt(2) transparent,
+        0 0 pt(14) 100vmax rgba($black, 0);
+    transition: left 700ms cubic-bezier(0.22, 1, 0.36, 1), top 700ms cubic-bezier(0.22, 1, 0.36, 1), right 700ms cubic-bezier(0.22, 1, 0.36, 1), bottom 700ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 500ms ease;
+
+    &.is-on {
+        box-shadow:
+            0 0 0 pt(1.5) color-mix(in srgb, $tint 75%, transparent),
+            0 0 pt(18) pt(2) color-mix(in srgb, $tint 35%, transparent),
+            0 0 pt(14) 100vmax rgba($black, 0.75);
+    }
+
+    @include reduced-motion {
+        transition: box-shadow 300ms ease;
+    }
 }
 
 .wallpaper {

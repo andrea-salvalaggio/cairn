@@ -116,7 +116,7 @@ function confetti(from: HTMLElement) {
                         <UIcon name="i-lucide-link" class="ios-icon link-icon" />
                         <code>{{ url }}</code>
                     </div>
-                    <button type="button" class="ios-button ios-button--tinted" @click="copy">
+                    <button type="button" class="ios-button ios-button--tinted" @click="copy" @pointermove="trackGlow">
                         <Transition name="swap" mode="out-in">
                             <span :key="copied ? 'done' : 'idle'" class="ios-button-content">
                                 <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-copy'" class="ios-icon" />
@@ -150,7 +150,7 @@ function confetti(from: HTMLElement) {
                     <p class="ios-footnote hint">
                         Tap the arrow on <em>Set Wallpaper</em> and turn off <strong>Crop to Subject</strong> and <strong>Show Preview</strong>.
                     </p>
-                    <a v-if="onIos" href="shortcuts://create-shortcut" class="ios-button ios-button--tinted">
+                    <a v-if="onIos" href="shortcuts://create-shortcut" class="ios-button ios-button--tinted" @pointermove="trackGlow">
                         <UIcon name="i-lucide-square-arrow-out-up-right" class="ios-icon" /> Open Shortcuts
                     </a>
                 </div>
@@ -195,11 +195,12 @@ function confetti(from: HTMLElement) {
                     />
                 </div>
                 <div class="nav">
-                    <button v-if="step > 0" type="button" class="ios-button ios-button--tinted nav-back" @click="go(step - 1)">Back</button>
+                    <button v-if="step > 0" type="button" class="ios-button ios-button--outline nav-back" @click="go(step - 1)" @pointermove="trackGlow">Back</button>
                     <button
                         type="button"
                         class="ios-button ios-button--filled nav-next"
                         :disabled="step === 0 && !linkCopied"
+                        @pointermove="trackGlow"
                         @click="step < STEPS.length - 1 ? go(step + 1) : (open = false)"
                     >
                         {{ step < STEPS.length - 1 ? 'Continue' : 'Done' }}

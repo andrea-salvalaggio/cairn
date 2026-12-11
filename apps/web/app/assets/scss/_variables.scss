@@ -1,9 +1,11 @@
-// Typography: San Francisco on Apple devices, closest system face elsewhere.
-$font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+$font-sans: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+$font-heading: 'Bricolage Grotesque', $font-sans;
 $font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
-$font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+$font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
 // iOS text styles (Apple HIG, points = CSS px, 1rem = 16px).
+$font-size-hero: 4rem;
+$font-size-hero-sm: 2rem;
 $font-size-large-title: 2.125rem;
 $font-size-title-2: 1.375rem;
 $font-size-body: 1.0625rem;
@@ -24,12 +26,19 @@ $black: #000000;
 $bg: $black;
 $grouped: #1C1C1E;
 $elevated: #2C2C2E;
+$surface: #111113;
 $gray: #636366;
+$gray-2: #48484A;
+$field-border: $elevated;
+$field-border-hover: $gray-2;
 $fill: rgba(118, 118, 128, 0.24);
 $separator: rgba(84, 84, 88, 0.6);
 $label: $white;
 $label-secondary: rgba(235, 235, 245, 0.6);
 $label-tertiary: rgba(235, 235, 245, 0.3);
+$label-quaternary: rgba(235, 235, 245, 0.16);
+$label-muted: #8E8E93;
+$label-subtle: #A1A1A6;
 $tint: var(--tint);
 $on-tint: var(--on-tint);
 $red: #FF453A;
@@ -48,6 +57,7 @@ $spacer-6: 3rem;
 $spacer-7: 4rem;
 $spacer-8: 5rem;
 
+$field-radius: 1rem;
 $radius-1: .375rem;
 $radius-2: .4375rem;
 $radius-3: .5625rem;
@@ -57,7 +67,8 @@ $radius-pill: 50rem;
 
 // Row and control heights from the HIG.
 $row-height: 2.75rem;
-$button-height: 3.125rem;
+$field-height: 3.5rem;
+$pill-height: 3.25rem;
 $segment-height: 2rem;
 
 // Strong ease-out: moves at once, then settles, so UI motion reads as instant feedback.
@@ -68,6 +79,8 @@ $bp-md: 48rem;
 $bp-lg: 62rem;
 // A phone held sideways: short and wide, whatever its width breakpoint.
 $phone-landscape: "(orientation: landscape) and (max-height: 30rem)";
+// A phone held upright: the form becomes a sheet over the preview.
+$phone-portrait: "(orientation: portrait) and (max-width: 47.99875rem)";
 
 @mixin up($bp) {
     @media (min-width: $bp) {
@@ -78,6 +91,14 @@ $phone-landscape: "(orientation: landscape) and (max-height: 30rem)";
 @mixin down($bp) {
     @media (max-width: $bp - .00125rem) {
         @content;
+    }
+}
+
+@mixin hover {
+    @media (hover: hover) and (pointer: fine) {
+        &:hover {
+            @content;
+        }
     }
 }
 

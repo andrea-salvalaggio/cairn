@@ -6,6 +6,7 @@ import {
     DEFAULT_DEVICE,
     DEFAULT_TITLE_FONT,
     TITLE_FONTS,
+    buildModel,
     type TitleFontId,
     type ThemeId,
     deviceModels,
@@ -29,13 +30,27 @@ const offsetOf = (timeZone: string) =>
 const timeZones = [...new Set([detectedZone, ...Intl.supportedValuesOf('timeZone')])].sort()
     .map(zone => ({ zone, label: `${zone.replaceAll('_', ' ')} · ${offsetOf(zone)}` }))
 
-const themes: { label: string, value: ThemeId, icon: string }[] = [
-    // Phosphor names: the tab bar needs both a -bold (outline) and a -fill version of each.
-    { label: 'Birthday', value: 'birthday', icon: 'cake' },
-    { label: 'Anniversary', value: 'anniversary', icon: 'heart' },
-    { label: 'Goal', value: 'goal', icon: 'star' },
+const themes: { label: string, value: ThemeId, blurb: string, question: string, explain: string }[] = [
+    { label: 'Birthday', value: 'birthday', blurb: 'One stone per year of a 90-year life', question: 'When were you born?', explain: 'One stone per year of a 90-year life. The colored one is the year you are living now.' },
+    { label: 'Anniversary', value: 'anniversary', blurb: 'One stone per year together', question: 'When did it start?', explain: 'One stone per anniversary. The colored one is the latest.' },
+    { label: 'Goal', value: 'goal', blurb: 'One stone per day to a goal', question: 'When is the big day?', explain: 'One stone per day, the colored one is today. Longer goals switch to weeks or months.' },
 ]
 const models = deviceModels()
+const featuredModels = (() => {
+    const cards = ['iPhone 17', 'iPhone Air', 'iPhone 18 Pro', 'iPhone 18 Pro Max'].map((model) => {
+        const device = getDevice(models.find(m => m.model === model)!.deviceId)
+        return { model, name: model.replace('iPhone ', ''), size: device.label.replace('"', '″'), width: device.width / device.scale, height: device.height / device.scale }
+    })
+    const stretch = (value: number, all: number[], from: number, to: number) =>
+        from + ((value - Math.min(...all)) / (Math.max(...all) - Math.min(...all) || 1)) * (to - from)
+    return cards.map(c => ({
+        ...c,
+        outline: {
+            width: `${stretch(c.width, cards.map(x => x.width), 1.75, 2.75)}rem`,
+            height: `${stretch(c.height, cards.map(x => x.height), 3.75, 5.25)}rem`,
+        },
+    }))
+})()
 
 const initialToday = todayInTimeZone(detectedZone)
 const plusDays = (days: number) => todayInTimeZone('UTC', new Date(Date.parse(`${initialToday}T12:00:00Z`) + days * 86_400_000))
@@ -45,7 +60,7 @@ const defaultTitles: Record<ThemeId, string> = { birthday: 'My life in years', a
 
 const form = reactive({
     theme: 'birthday' as ThemeId,
-    model: models.find(m => m.deviceId === DEFAULT_DEVICE)!.model,
+    model: 'iPhone 18 Pro',
     timeZone: detectedZone,
     titles: { ...defaultTitles },
     font: DEFAULT_TITLE_FONT as TitleFontId,
@@ -95,28 +110,15 @@ function onRadioKeys(e: KeyboardEvent) {
     next?.click()
 }
 
+// Tab lands on the checked card, or the first one while an older model is picked from the list.
+// Older models live in a list that takes the cards' place: the step never shows both.
+const otherModel = ref(false)
+const tabbableCard = computed(() => Math.max(0, featuredModels.findIndex(m => m.model === form.model)))
+
 const today = computed(() => todayInTimeZone(form.timeZone, now.value))
 const themeIndex = computed(() => themes.findIndex(t => t.value === form.theme))
 
 const PREVIEW_BG = '#0C0A09'
-
-// The style row fades at an edge only while there is more to scroll that way, so a cut-off chip reads as "more".
-const picker = useTemplateRef<HTMLElement>('picker')
-const fade = reactive({ start: false, end: false })
-function updateFade() {
-    const el = picker.value
-    if (!el) return
-    // A couple of pixels of slack: high-density screens report fractional scroll positions.
-    fade.start = el.scrollLeft > 2
-    fade.end = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
-}
-onMounted(() => {
-    updateFade()
-    // Chip widths change once the web fonts arrive.
-    document.fonts.ready.then(updateFade)
-    window.addEventListener('resize', updateFade)
-})
-onBeforeUnmount(() => window.removeEventListener('resize', updateFade))
 
 // The wallpaper font has no emoji and the iOS emoji key can't be hidden, so emoji are dropped as they're typed or pasted.
 const emojiBlocked = ref(false)
@@ -162,162 +164,210 @@ const result = computed<{ config?: Config, svg?: string, error?: ConfigError }>(
 // Hidden while a date is missing: the error could come from an example date the user never typed.
 const fieldError = (field: keyof Config) => (!missingDate.value && result.value.error?.field === field ? result.value.error.message : undefined)
 
+// The wallpaper's own counter, read back under the date once it is the user's real date.
+const counter = computed(() => (result.value.config && !missingDate.value ? buildModel(result.value.config, today.value).counter.join(' · ') : ''))
 const device = computed(() => getDevice(result.value.config?.device ?? DEFAULT_DEVICE))
-// An example date makes a preview, never a link or a download.
+// An example date makes a preview, never a live link.
 const pngPath = computed(() => (result.value.config && !missingDate.value ? `/w/${encodeConfig(result.value.config)}.png` : undefined))
 const liveUrl = computed(() => (pngPath.value ? new URL(pngPath.value, window.location.origin).toString() : ''))
 const guideOpen = ref(false)
+
+// One question at a time; the preview stays beside it the whole way.
+const steps = ['Type', 'Date', 'Style', 'Device']
+const DATE_STEP = 1
+const step = ref(0)
+// What the preview lights at each step: the stones while picking the date, the title and counter while styling,
+// narrowed to the title alone while its field is being typed in.
+const titleFocused = ref(false)
+// The field can leave the page while focused, and then no blur arrives.
+watch(step, () => (titleFocused.value = false))
+const focus = computed(() => [undefined, 'dots', titleFocused.value ? 'title' : 'heading', undefined][step.value] as 'dots' | 'heading' | 'title' | undefined)
+// Past the Date step only once the dates make a wallpaper, so the last step's buttons are never dead.
+const datesReady = computed(() => !missingDate.value && !(['birthDate', 'startDate', 'targetDate'] as const).some(fieldError))
+const canReach = (i: number) => i <= DATE_STEP || datesReady.value
+// Phones: the form is a sheet of fixed height over the preview, so every step starts at the same place.
+// Peeking slides the sheet away and the phone grows into the whole screen.
+// Same query as $phone-portrait in _variables.scss.
+const sheetQuery = matchMedia('(orientation: portrait) and (max-width: 47.99875rem)')
+const sheetLayout = ref(sheetQuery.matches)
+const onSheetQuery = () => (sheetLayout.value = sheetQuery.matches)
+const peekingRaw = ref(false)
+// Rotating or widening the window leaves the sheet layout, and the form must not stay hidden there.
+const peeking = computed({ get: () => peekingRaw.value && sheetLayout.value, set: (v: boolean) => (peekingRaw.value = v) })
+onMounted(() => sheetQuery.addEventListener('change', onSheetQuery))
+onBeforeUnmount(() => sheetQuery.removeEventListener('change', onSheetQuery))
+
+const stepTitle = useTemplateRef<HTMLElement>('stepTitle')
+// The pressed button may be gone with the old step, so keyboard and screen reader land on the new question.
+const focusStep = () => stepTitle.value?.focus()
 
 const contacts = [
     { label: 'LinkedIn', icon: 'i-fa7-brands-linkedin-in', href: 'https://linkedin.com/in/andrea-salvalaggio' },
     { label: 'GitHub', icon: 'i-fa7-brands-github', href: 'https://github.com/andrea-salvalaggio' },
 ]
-
-// The download gives no sign of its own, so the button says it started for a moment.
-const downloaded = ref(false)
-let resetDownloaded: ReturnType<typeof setTimeout> | undefined
-// The hover glow sits under the pointer: CSS reads the position from these two variables.
-function trackGlow(event: PointerEvent) {
-    if (event.pointerType !== 'mouse') return
-    const button = event.currentTarget as HTMLElement
-    const rect = button.getBoundingClientRect()
-    button.style.setProperty('--mx', `${event.clientX - rect.left}px`)
-    button.style.setProperty('--my', `${event.clientY - rect.top}px`)
-}
-
-function onDownload() {
-    downloaded.value = true
-    clearTimeout(resetDownloaded)
-    resetDownloaded = setTimeout(() => (downloaded.value = false), 2000)
-}
-onBeforeUnmount(() => clearTimeout(resetDownloaded))
 </script>
 
 <template>
     <main class="editor">
-        <div class="workspace">
+        <div class="workspace" :class="{ 'is-peeking': peeking }">
             <header class="intro">
                 <h1><CairnLogo /></h1>
                 <p>A wallpaper that grows, <span class="intro-line">one stone at a time.</span></p>
-            </header>
-
-            <div class="ios-segmented ios-segmented--pill themes" role="radiogroup" aria-label="Wallpaper type" @keydown="onRadioKeys"
-                :style="{ '--i': themeIndex, '--n': themes.length }">
-                <span class="ios-segmented-thumb" aria-hidden="true" />
-                <button v-for="t in themes" :key="t.value" type="button" role="radio"
-                    :aria-checked="form.theme === t.value" :tabindex="form.theme === t.value ? 0 : -1" class="ios-segmented-item" @click="form.theme = t.value">
-                    <!-- Both rendered, CSS shows one: no icon fetch or flash when the selection changes. -->
-                    <UIcon :name="`i-ph-${t.icon}-bold`" class="themes-icon themes-icon--outline" aria-hidden="true" />
-                    <UIcon :name="`i-ph-${t.icon}-fill`" class="themes-icon themes-icon--fill" aria-hidden="true" />
-                    {{ t.label }}
+                <button type="button" class="peek-toggle" :aria-label="peeking ? 'Back to editing' : 'Preview full screen'" @click="peeking = !peeking">
+                    <UIcon :name="peeking ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'" class="peek-icon" />
                 </button>
-            </div>
+            </header>
 
             <section class="preview" aria-label="Wallpaper preview">
                 <span class="preview-grain" aria-hidden="true" />
-                <IPhoneMockup :device="device" :svg="result.svg" :theme="form.theme" :time-zone="form.timeZone" :now="now" />
+                <IPhoneMockup :device="device" :svg="result.svg" :theme="form.theme" :time-zone="form.timeZone" :now="now" :focus="focus" />
             </section>
 
-            <section class="form">
-                <div class="fields">
+            <section class="form" :inert="peeking">
+                <nav class="steps" aria-label="Steps">
+                    <div class="steps-list">
+                        <button v-for="(name, i) in steps" :key="name" type="button" class="steps-item" :class="{ 'is-done': i < step }"
+                            :aria-label="name" :aria-current="i === step ? 'step' : undefined" :disabled="!canReach(i)" @click="step = i">
+                            <svg class="steps-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                            <span class="steps-num">0{{ i + 1 }}</span>
+                            <span class="steps-name">{{ name }}</span>
+                        </button>
+                    </div>
+                </nav>
+
+                <!-- out-in: the old step leaves before the new one enters, so the form never holds both. -->
+                <Transition name="field-swap" mode="out-in" @enter="focusStep">
+                <div v-if="step === 0" key="type" class="fields">
+                    <h2 ref="stepTitle" class="step-title" tabindex="-1">What should <br class="step-title-break">it count?</h2>
+                    <div class="type-list" role="radiogroup" aria-label="Wallpaper type" @keydown="onRadioKeys">
+                        <button v-for="t in themes" :key="t.value" type="button" role="radio"
+                            :aria-checked="form.theme === t.value" :tabindex="form.theme === t.value ? 0 : -1" class="type-card" @click="form.theme = t.value">
+                            <span class="type-card-text">
+                                <span class="type-card-name">{{ t.label }}</span>
+                                <span class="type-card-blurb">{{ t.blurb }}</span>
+                            </span>
+                            <span class="type-card-dot" aria-hidden="true" />
+                        </button>
+                    </div>
+                </div>
+
+                <div v-else-if="step === 1" key="date" class="fields">
+                    <header class="step-head">
+                        <h2 ref="stepTitle" class="step-title" tabindex="-1">{{ themes[themeIndex]!.question }}</h2>
+                        <p class="step-sub">{{ themes[themeIndex]!.explain }}</p>
+                    </header>
+                    <div v-if="form.theme === 'birthday'" class="field">
+                        <DateField v-model="form.birthDate" legend="Birthday" :invalid="!!fieldError('birthDate')" />
+                        <p v-if="fieldError('birthDate')" class="field-hint field-error" role="alert">{{ fieldError('birthDate') }}</p>
+                    </div>
+                    <div v-else-if="form.theme === 'anniversary'" class="field">
+                        <DateField v-model="form.anniversaryDate" legend="Together since" :invalid="!!fieldError('startDate')" />
+                        <p v-if="fieldError('startDate')" class="field-hint field-error" role="alert">{{ fieldError('startDate') }}</p>
+                    </div>
+                    <template v-else>
+                        <div class="field">
+                            <DateField v-model="form.goalTarget" legend="Target date" :invalid="!!fieldError('targetDate')" />
+                            <p v-if="fieldError('targetDate')" class="field-hint field-error" role="alert">{{ fieldError('targetDate') }}</p>
+                        </div>
+                        <div class="field">
+                            <DateField v-model="form.goalStart" legend="Counting from" :invalid="!!fieldError('startDate')" />
+                            <p v-if="fieldError('startDate')" class="field-hint field-error" role="alert">{{ fieldError('startDate') }}</p>
+                        </div>
+                    </template>
+                    <p v-if="counter" class="date-counter" aria-live="polite">{{ counter }}</p>
+                </div>
+
+                <div v-else-if="step === 2" key="style" class="fields">
+                    <h2 ref="stepTitle" class="step-title" tabindex="-1">Make it yours.</h2>
                     <label class="field">
                         <span class="field-label">Title</span>
                         <span class="field-box" :class="{ 'is-invalid': emojiBlocked }">
-                            <input :value="form.titles[form.theme]" class="field-input" maxlength="48" :placeholder="defaultTitles[form.theme]" @input="onTitleInput">
+                            <input :value="form.titles[form.theme]" class="field-input" maxlength="48" :placeholder="defaultTitles[form.theme]" @input="onTitleInput" @focus="titleFocused = true" @blur="titleFocused = false">
                         </span>
                         <p v-if="emojiBlocked" class="field-hint field-error" role="alert">Emoji aren’t supported on the wallpaper.</p>
                     </label>
 
                     <div class="field">
                         <span id="style-label" class="field-label">Style</span>
-                        <!-- Each name is set in its own font, like Instagram's text styles; the row scrolls sideways on phones. -->
-                        <div ref="picker" class="font-picker" :class="{ 'fade-start': fade.start, 'fade-end': fade.end }" role="radiogroup" aria-labelledby="style-label"
-                            @keydown="onRadioKeys" @scroll.passive="updateFade">
+                        <div class="font-grid" role="radiogroup" aria-labelledby="style-label" @keydown="onRadioKeys">
                             <button v-for="f in TITLE_FONTS" :key="f.id" type="button" role="radio"
                                 :aria-checked="form.font === f.id" :tabindex="form.font === f.id ? 0 : -1"
-                                class="font-chip" :style="{ fontFamily: `'${f.family}', sans-serif`, fontWeight: f.weight, fontStyle: 'italic' in f ? 'italic' : 'normal' }"
-                                @click="form.font = f.id">
-                                {{ f.label }}
+                                class="font-tile" @click="form.font = f.id">
+                                <span class="font-tile-sample" aria-hidden="true" :style="{ fontFamily: `'${f.family}', sans-serif`, fontWeight: f.weight, fontStyle: 'italic' in f ? 'italic' : 'normal' }">Aa</span>
+                                <span class="font-tile-name">{{ f.label }}</span>
                             </button>
                         </div>
                     </div>
 
                     <div class="field">
                         <span id="accent-label" class="field-label">Color</span>
-                        <span class="field-box"><ColorField v-model="form.accent" aria-labelledby="accent-label" /></span>
-                        <p class="field-hint">Colors the current stone.</p>
+                        <ColorField v-model="form.accent" aria-labelledby="accent-label" />
                     </div>
+                </div>
 
-                    <!-- out-in: the old theme's dates leave before the new ones enter, so the form never holds both. -->
+                <div v-else key="device" class="fields">
+                    <header class="step-head">
+                        <h2 ref="stepTitle" class="step-title" tabindex="-1">Which iPhone?</h2>
+                        <p class="step-sub">We render it at the exact pixel size of your screen.</p>
+                    </header>
                     <Transition name="field-swap" mode="out-in">
-                        <div v-if="form.theme === 'birthday'" class="field">
-                            <span id="birth-label" class="field-label">Birthday</span>
-                            <span class="field-box" :class="{ 'is-invalid': fieldError('birthDate') }"><DateField v-model="form.birthDate" aria-labelledby="birth-label" /></span>
-                            <p v-if="fieldError('birthDate')" class="field-hint field-error" role="alert">{{ fieldError('birthDate') }}</p>
-                            <p v-else class="field-hint">One stone per year of a 90-year life, the colored one is this year.</p>
-                        </div>
-                        <div v-else-if="form.theme === 'anniversary'" class="field">
-                            <span id="anniversary-label" class="field-label">Together since</span>
-                            <span class="field-box" :class="{ 'is-invalid': fieldError('startDate') }"><DateField v-model="form.anniversaryDate" aria-labelledby="anniversary-label" /></span>
-                            <p v-if="fieldError('startDate')" class="field-hint field-error" role="alert">{{ fieldError('startDate') }}</p>
-                            <p v-else class="field-hint">One stone per anniversary, the colored one is the latest.</p>
-                        </div>
-                        <div v-else class="field-group">
-                            <div class="field">
-                                <span id="target-label" class="field-label">Target date</span>
-                                <span class="field-box" :class="{ 'is-invalid': fieldError('targetDate') }"><DateField v-model="form.goalTarget" aria-labelledby="target-label" /></span>
-                                <p v-if="fieldError('targetDate')" class="field-hint field-error" role="alert">{{ fieldError('targetDate') }}</p>
-                            </div>
-                            <div class="field">
-                                <span id="start-label" class="field-label">Counting from</span>
-                                <span class="field-box" :class="{ 'is-invalid': fieldError('startDate') }"><DateField v-model="form.goalStart" aria-labelledby="start-label" /></span>
-                                <p v-if="fieldError('startDate')" class="field-hint field-error" role="alert">{{ fieldError('startDate') }}</p>
-                                <p v-else class="field-hint">One stone per day, the colored one is today. Longer goals switch to weeks or months.</p>
-                            </div>
-                        </div>
-                    </Transition>
-
-                    <label class="field">
-                        <span class="field-label">iPhone</span>
-                        <span class="field-box">
-                            <select v-model="form.model" class="field-input">
-                                <option v-for="m in models" :key="m.model" :value="m.model">{{ m.model }}</option>
-                            </select>
-                            <UIcon name="i-lucide-chevrons-up-down" class="field-icon" />
-                        </span>
+                    <div v-if="!otherModel" class="device-list" role="radiogroup" aria-label="iPhone model" @keydown="onRadioKeys">
+                        <button v-for="(m, i) in featuredModels" :key="m.model" type="button" role="radio"
+                            :aria-checked="form.model === m.model" :tabindex="i === tabbableCard ? 0 : -1"
+                            :aria-label="m.model" class="device-card" @click="form.model = m.model">
+                            <span class="device-card-phone" aria-hidden="true" :style="m.outline" />
+                            <span class="device-card-text" aria-hidden="true">
+                                <span class="device-card-name">{{ m.name }}</span>
+                                <span class="device-card-size">{{ m.size }}</span>
+                            </span>
+                        </button>
+                    </div>
+                    <label v-else class="field-box">
+                        <span class="sr-only">iPhone model</span>
+                        <select v-model="form.model" class="field-input">
+                            <option v-for="m in models" :key="m.model" :value="m.model">{{ m.model }}</option>
+                        </select>
+                        <UIcon name="i-lucide-chevrons-up-down" class="field-icon" />
                     </label>
-                    <label class="field">
-                        <span class="field-label">Time zone</span>
-                        <span class="field-box">
-                            <select v-model="form.timeZone" class="field-input">
-                                <option v-for="z in timeZones" :key="z.zone" :value="z.zone">{{ z.label }}</option>
-                            </select>
-                            <UIcon name="i-lucide-chevrons-up-down" class="field-icon" />
-                        </span>
-                        <p class="field-hint">The wallpaper turns over at midnight in this time zone. Nothing is stored: your settings live in the link.</p>
+                    </Transition>
+                    <button type="button" class="device-toggle" @click="otherModel = !otherModel">
+                        <Transition name="swap" mode="out-in">
+                            <span :key="String(otherModel)">{{ otherModel ? 'Show the latest iPhones' : 'Another iPhone?' }}</span>
+                        </Transition>
+                    </button>
+                    <label class="field-box tz-row">
+                        <span class="tz-label">Time zone</span>
+                        <select v-model="form.timeZone" class="field-input tz-select">
+                            <option v-for="z in timeZones" :key="z.zone" :value="z.zone">{{ z.label }}</option>
+                        </select>
+                        <UIcon name="i-lucide-chevrons-up-down" class="field-icon" />
                     </label>
                 </div>
+                </Transition>
 
                 <Transition name="swap">
                     <p v-if="result.error && !result.error.field" class="ios-footnote form-error" role="alert">{{ result.error.message }}</p>
                 </Transition>
 
                 <div class="actions">
-                    <button type="button" class="ios-button ios-button--filled actions-main" :disabled="!pngPath"
+                    <button v-if="step > 0" type="button" class="ios-button ios-button--outline actions-back" aria-label="Back" @click="step--" @pointermove="trackGlow">
+                        <UIcon name="i-lucide-chevron-left" class="ios-icon actions-back-icon" />
+                        <span class="actions-back-label">Back</span>
+                    </button>
+                    <button v-if="step < steps.length - 1" type="button" class="ios-button ios-button--filled actions-main" :disabled="!canReach(step + 1)"
+                        @click="step++" @pointermove="trackGlow">
+                        Continue
+                    </button>
+                    <button v-else type="button" class="ios-button ios-button--filled actions-main" :disabled="!pngPath"
                         @click="guideOpen = true" @pointermove="trackGlow">
                         <UIcon name="i-heroicons-sparkles-20-solid" class="ios-icon" /> Set up your wallpaper
                     </button>
-                    <a :href="pngPath" :aria-disabled="!pngPath" download="cairn-wallpaper.png"
-                        class="ios-button ios-button--tinted actions-download" @click="onDownload" @pointermove="trackGlow">
-                        <Transition name="swap" mode="out-in">
-                            <span :key="downloaded ? 'done' : 'idle'" class="ios-button-content">
-                                <UIcon :name="downloaded ? 'i-lucide-check' : 'i-lucide-arrow-down-to-line'" class="ios-icon" />
-                                {{ downloaded ? 'Downloaded' : 'Download PNG' }}
-                            </span>
-                        </Transition>
-                    </a>
                 </div>
             </section>
+
+            <Transition name="field-swap">
+                <button v-if="peeking" type="button" class="peek-back" @click="peeking = false">Back to editing</button>
+            </Transition>
         </div>
 
         <SetupGuide v-model:open="guideOpen" :url="liveUrl" />
@@ -358,14 +408,14 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
 
 .workspace {
     display: grid;
-    grid-template-areas: "intro" "themes" "preview" "form";
+    grid-template-areas: "intro" "preview" "form";
     grid-template-columns: minmax(0, 32rem);
     gap: $spacer-4;
     align-self: start;
 
     @include up($bp-md) {
-        grid-template-areas: "intro intro" "themes form" "preview form";
-        grid-template-rows: auto auto 1fr;
+        grid-template-areas: "intro intro" "preview form";
+        grid-template-rows: auto 1fr;
         grid-template-columns: auto minmax(0, 32rem);
         gap: $spacer-5 $spacer-8;
     }
@@ -416,99 +466,8 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     }
 }
 
-.themes {
-    grid-area: themes;
-
-    @include up($bp-md) {
-        align-self: end;
-    }
-}
-
-.themes-icon {
-    display: none;
-}
-
-@mixin tab-bar {
-    .editor {
-        padding-bottom: calc(3.75rem + #{$spacer-7} + env(safe-area-inset-bottom));
-
-        &::after {
-            content: '';
-            position: fixed;
-            inset: auto 0 0;
-            z-index: 9;
-            height: calc(3.75rem + #{$spacer-8} + env(safe-area-inset-bottom));
-            pointer-events: none;
-            background: linear-gradient(to top, rgba($black, 0.85), rgba($black, 0));
-            -webkit-backdrop-filter: blur(12px);
-            backdrop-filter: blur(12px);
-            mask-image: linear-gradient(to top, $black 50%, transparent);
-        }
-    }
-
-    .themes {
-        position: fixed;
-        inset: auto 0 max(env(safe-area-inset-bottom), #{$spacer});
-        z-index: 10;
-        width: min(32rem, calc(100% - 2 * #{$spacer}));
-        margin-inline: auto;
-        border-color: rgba($white, 0.14);
-        background-color: rgba(18, 18, 20, 0.72);
-        box-shadow: 0 8px 32px rgba($black, 0.5), inset 0 1px 0 rgba($white, 0.08);
-        -webkit-backdrop-filter: blur(24px) saturate(180%);
-        backdrop-filter: blur(24px) saturate(180%);
-
-        .ios-segmented-thumb {
-            background-color: rgba($white, 0.08);
-            box-shadow: none;
-        }
-
-        .ios-segmented-item {
-            flex-direction: column;
-            gap: 2px;
-            min-height: 3.75rem;
-            padding: $spacer-2;
-            font-size: 0.75rem;
-            font-weight: $font-weight-medium;
-            letter-spacing: 0;
-            color: rgba($white, 0.82);
-
-            &[aria-checked="true"] {
-                color: $tint;
-
-                .themes-icon--outline {
-                    display: none;
-                }
-
-                .themes-icon--fill {
-                    display: block;
-                }
-            }
-        }
-
-        .themes-icon--outline {
-            display: block;
-        }
-
-        .themes-icon {
-            width: 1.625rem;
-            height: 1.625rem;
-        }
-    }
-}
-
 @media (display-mode: standalone) {
-    @include down($bp-md) {
-        @include tab-bar;
-
-        .workspace {
-            grid-template-areas: "intro" "preview" "form";
-        }
-    }
-
     @media #{$phone-landscape} and (min-width: $bp-md) {
-        @include tab-bar;
-
         .workspace {
             grid-template-areas: "preview intro" "preview form";
         }
@@ -600,13 +559,12 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     position: relative;
     font-size: $font-size-footnote;
     color: $label-secondary;
-
     margin-top: $spacer-4;
 
     @include up($bp-md) {
         margin-top: $spacer-6;
     }
-    
+
     &::before {
         content: '';
         position: absolute;
@@ -676,30 +634,97 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     gap: $spacer-4;
 }
 
-.font-picker {
+.step-head {
     display: flex;
-    gap: $spacer-2;
-    padding: 4px;
-    margin: -4px;
-    overflow-x: auto;
-    scroll-snap-type: x proximity;
-    scroll-padding-inline: 4px;
-    scrollbar-width: none;
-    --fade-start: 0px;
-    --fade-end: 0px;
-    mask-image: linear-gradient(to right, transparent, $black var(--fade-start), $black calc(100% - var(--fade-end)), transparent);
-    transition: --fade-start 200ms ease, --fade-end 200ms ease;
+    flex-direction: column;
+    gap: $spacer;
+    margin-bottom: $spacer-3;
+}
 
-    &.fade-start {
-        --fade-start: 2.5rem;
+.step-title {
+    margin: $spacer-0;
+    font-family: $font-heading;
+    font-size: $font-size-hero-sm;
+    font-weight: $font-weight-bold;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    outline: none;
+
+    @include up($bp-md) {
+        font-size: $font-size-hero;
+        line-height: 1;
+        letter-spacing: -0.035em;
+    }
+}
+
+.step-title-break {
+    display: none;
+
+    @include up($bp-md) {
+        display: inline;
+    }
+}
+
+.step-sub {
+    max-width: 27.5rem;
+    margin: $spacer-0;
+    font-size: $font-size-body;
+    line-height: $line-height-relaxed;
+    color: $label-subtle;
+}
+
+.date-counter {
+    align-self: flex-start;
+    margin: $spacer-0;
+    padding: 0.375rem $spacer-3;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, $tint 15%, transparent);
+    font-size: 0.875rem;
+    font-weight: $font-weight-semibold;
+    color: $tint;
+}
+
+.type-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    margin-top: $spacer-3;
+}
+
+.type-card {
+    display: flex;
+    align-items: center;
+    gap: $spacer;
+    min-height: 4.5rem;
+    padding: $spacer-3 1.25rem;
+    font: inherit;
+    text-align: left;
+    color: $label;
+    cursor: pointer;
+    border: 1.5px solid $field-border;
+    border-radius: $field-radius;
+    background-color: $surface;
+    transition: border-color 200ms ease, transform 120ms $ease-out;
+
+    @include hover {
+        border-color: $field-border-hover;
     }
 
-    &.fade-end {
-        --fade-end: 2.5rem;
+    &[aria-checked="true"] {
+        border-color: $tint;
+
+        .type-card-dot {
+            border: 7px solid $tint;
+        }
     }
 
-    &::-webkit-scrollbar {
-        display: none;
+    &:active {
+        transform: scale(0.99);
+    }
+
+    &:focus-visible {
+        outline: 2px solid $tint;
+        outline-offset: 2px;
     }
 
     @include reduced-motion {
@@ -707,36 +732,68 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     }
 }
 
-@property --fade-start {
-    syntax: '<length>';
-    inherits: false;
-    initial-value: 0px;
+.type-card-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
 }
 
-@property --fade-end {
-    syntax: '<length>';
-    inherits: false;
-    initial-value: 0px;
+.type-card-name {
+    font-size: $font-size-body;
+    font-weight: $font-weight-semibold;
 }
 
-.font-chip {
+.type-card-blurb {
+    font-size: 0.875rem;
+    color: $label-muted;
+}
+
+.type-card-dot {
     flex-shrink: 0;
-    height: $segment-height + 0.25rem;
-    padding: $spacer-0 $spacer-3 + 0.125rem;
-    font-size: $font-size-subhead;
+    width: 1.375rem;
+    height: 1.375rem;
+    border: 2px solid $gray-2;
+    border-radius: 50%;
+    transition: border 200ms ease;
+
+    @include reduced-motion {
+        transition: none;
+    }
+}
+
+.font-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: $spacer-2;
+}
+
+.font-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: $spacer-1;
+    min-width: 0;
+    height: 5rem;
+    padding: $spacer-0 $spacer-1;
     color: $label;
-    white-space: nowrap;
     cursor: pointer;
-    border: 1px solid rgba($white, 0.1);
-    border-radius: $radius-pill;
-    background-color: rgba($white, 0.05);
-    scroll-snap-align: start;
-    transition: background-color 150ms ease, color 150ms ease, transform 120ms $ease-out;
+    border: 1.5px solid $field-border;
+    border-radius: $field-radius;
+    background-color: $surface;
+    transition: border-color 150ms ease, transform 120ms $ease-out;
+
+    @include hover {
+        border-color: $field-border-hover;
+    }
 
     &[aria-checked="true"] {
-        border-color: $white;
-        color: $black;
-        background-color: $white;
+        border-color: $tint;
+
+        .font-tile-name {
+            color: $label;
+        }
     }
 
     &:active {
@@ -753,10 +810,263 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     }
 }
 
-.field-group {
+.font-tile-sample {
+    font-size: 1.5rem;
+    line-height: 1.2;
+}
+
+.font-tile-name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.75rem;
+    color: $label-muted;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: color 150ms ease;
+}
+
+.device-list {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: $spacer-2;
+}
+
+.device-card {
     display: flex;
     flex-direction: column;
-    gap: $spacer-4;
+    align-items: center;
+    justify-content: flex-end;
+    gap: $spacer-3;
+    min-width: 0;
+    padding: $spacer $spacer-1;
+    color: $label;
+    cursor: pointer;
+    border: 1.5px solid $field-border;
+    border-radius: $field-radius;
+    background-color: $surface;
+    transition: border-color 150ms ease, transform 120ms $ease-out;
+
+    @include hover {
+        border-color: $field-border-hover;
+    }
+
+    &[aria-checked="true"] {
+        border-color: $tint;
+
+        .device-card-phone {
+            border-color: $tint;
+        }
+    }
+
+    &:active {
+        transform: scale(0.97);
+    }
+
+    &:focus-visible {
+        outline: 2px solid $tint;
+        outline-offset: 2px;
+    }
+
+    @include reduced-motion {
+        transition: none;
+    }
+}
+
+.device-card-phone {
+    flex-shrink: 0;
+    border: 2px solid $gray;
+    border-radius: 0.625rem;
+    transition: border-color 150ms ease;
+}
+
+.device-toggle {
+    align-self: flex-start;
+    margin-top: -$spacer-2;
+    padding: $spacer-0;
+    font: inherit;
+    font-size: $font-size-subhead;
+    color: $tint;
+    cursor: pointer;
+    border: 0;
+    background: none;
+
+    @include hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid $tint;
+        outline-offset: 2px;
+        border-radius: $radius-1;
+    }
+}
+
+.tz-row {
+    cursor: pointer;
+}
+
+.tz-label {
+    flex-shrink: 0;
+}
+
+.tz-select {
+    color: $label-muted;
+    text-align: right;
+    text-align-last: right;
+}
+
+.device-card-text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 100%;
+}
+
+.device-card-size {
+    font-family: $font-mono;
+    font-size: 0.75rem;
+    color: $label-muted;
+}
+
+.device-card-name {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.875rem;
+    font-weight: $font-weight-semibold;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.steps {
+    display: flex;
+    justify-content: center;
+    margin-bottom: $spacer-5;
+
+    @include up($bp-md) {
+        justify-content: flex-start;
+        margin-bottom: 2.5rem;
+    }
+}
+
+.steps-list {
+    display: flex;
+    gap: $spacer-2;
+}
+
+.steps-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: $spacer-0;
+    overflow: hidden;
+    white-space: nowrap;
+    color: $label-muted;
+    cursor: pointer;
+    border: 1.5px solid $gray-2;
+    border-radius: $radius-pill;
+    background-color: transparent;
+    transition: width 520ms cubic-bezier(0.34, 1.3, 0.64, 1), background-color 300ms ease, border-color 300ms ease, color 300ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+
+    &.is-done,
+    &[aria-current="step"] {
+        color: $on-tint;
+        border-color: $tint;
+        background-color: $tint;
+    }
+
+    &[aria-current="step"] {
+        width: 7.25rem;
+        gap: 0.375rem;
+    }
+
+    &:not(:disabled, [aria-current="step"]) {
+        @include hover {
+            transform: scale(1.08);
+        }
+    }
+
+    &:not(:disabled, .is-done, [aria-current="step"]) {
+        @include hover {
+            color: $label;
+            border-color: $gray;
+        }
+    }
+
+    &:active:not(:disabled) {
+        transform: scale(0.96);
+        transition-duration: 520ms, 300ms, 300ms, 300ms, 100ms;
+    }
+
+    &:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+
+    &:focus-visible {
+        outline: 2px solid $tint;
+        outline-offset: 3px;
+    }
+
+    @include reduced-motion {
+        transition: none;
+    }
+}
+
+.steps-check {
+    flex-shrink: 0;
+    width: 0;
+    height: 1rem;
+    opacity: 0;
+    transition: width 400ms $ease-out, opacity 250ms ease;
+
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+
+    .is-done & {
+        width: 1rem;
+        opacity: 1;
+    }
+}
+
+.steps-num {
+    max-width: 1.5rem;
+    overflow: hidden;
+    font-family: $font-mono;
+    font-size: 0.75rem;
+    font-weight: $font-weight-medium;
+    transition: max-width 400ms $ease-out;
+
+    .is-done & {
+        max-width: 0;
+    }
+}
+
+.steps-name {
+    max-width: 0;
+    overflow: hidden;
+    font-size: 0.8125rem;
+    font-weight: $font-weight-semibold;
+    opacity: 0;
+    transition: max-width 450ms $ease-out, opacity 250ms ease;
+
+    [aria-current="step"] & {
+        max-width: 4.5rem;
+        opacity: 1;
+        transition-delay: 0ms, 180ms;
+    }
+}
+
+.steps-check,
+.steps-num,
+.steps-name {
+    @include reduced-motion {
+        transition: none;
+    }
 }
 
 .field-swap-enter-active {
@@ -822,12 +1132,38 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
 
 .actions {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     gap: $spacer-3;
     margin-top: $spacer-5;
 
+    @include up($bp-md) {
+        margin-top: auto;
+        padding-top: $spacer-6;
+    }
+}
+
+.actions .actions-back {
+    flex-shrink: 0;
+    width: $pill-height;
+    padding: $spacer-0;
+
     @include up($bp-sm) {
-        flex-direction: row;
+        width: auto;
+        padding: $spacer-0 1.375rem;
+    }
+}
+
+.actions-back-icon {
+    @include up($bp-sm) {
+        display: none;
+    }
+}
+
+.actions-back-label {
+    display: none;
+
+    @include up($bp-sm) {
+        display: inline;
     }
 }
 
@@ -840,87 +1176,173 @@ onBeforeUnmount(() => clearTimeout(resetDownloaded))
     .preview :deep(.phone) {
         --screen: 240px;
     }
-
-    .actions {
-        flex-direction: column;
-    }
-
-    .actions .actions-main {
-        flex: none;
-    }
 }
 
 .actions-main {
+    flex: 1;
+
     .ios-icon {
         width: 16px;
         height: 16px;
     }
 
     @include up($bp-sm) {
-        flex: 1;
+        flex: none;
     }
 }
 
-.actions .ios-button {
-    --glow-fill: rgba(255, 255, 255, 0.06);
-    --glow-edge: rgba(255, 255, 255, 0.45);
-    position: relative;
-    isolation: isolate;
 
-    &::before,
-    &::after {
-        content: "";
-        position: absolute;
+.peek-toggle,
+.peek-back {
+    display: none;
+}
+
+$sheet-height: 52dvh;
+
+@media #{$phone-portrait} {
+    .editor {
+        padding: $spacer-0;
+    }
+
+    .credits {
+        display: none;
+    }
+
+    .workspace {
+        position: fixed;
         inset: 0;
-        border-radius: inherit;
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 240ms ease;
+        display: block;
+        align-self: stretch;
+        overflow: hidden;
     }
 
-    &::before {
-        z-index: -1;
-        background: radial-gradient(9rem circle at var(--mx, 50%) var(--my, 50%), var(--glow-fill), transparent 70%);
+    .intro {
+        position: absolute;
+        inset: 0 0 auto;
+        z-index: 2;
+        padding: calc(env(safe-area-inset-top) + #{$spacer-3}) max(env(safe-area-inset-right), #{$spacer}) $spacer-3 max(env(safe-area-inset-left), #{$spacer});
+
+        p {
+            display: none;
+        }
+
+        &::after {
+            content: none;
+        }
     }
 
-    &::after {
-        padding: 1px;
-        background: radial-gradient(6rem circle at var(--mx, 50%) var(--my, 50%), var(--glow-edge), transparent 70%);
-        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-        -webkit-mask-composite: xor;
-        mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-    }
-}
-
-.actions .ios-button--filled {
-    --glow-fill: rgba(255, 255, 255, 0.3);
-    --glow-edge: rgba(255, 255, 255, 0.8);
-}
-
-.actions .ios-icon {
-    transition: transform 200ms $ease-out;
-}
-
-@media (min-width: $bp-sm) and (hover: hover) and (pointer: fine) {
-    .actions .ios-button:hover::before,
-    .actions .ios-button:hover::after {
-        opacity: 1;
-    }
-}
-
-@media (min-width: $bp-sm) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .actions .ios-button:hover .ios-icon {
-        transform: scale(1.2);
-    }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    .actions-download .swap-enter-active .ios-icon {
-        transition: transform 180ms $ease-out;
+    .peek-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        padding: $spacer-0;
+        color: $label;
+        cursor: pointer;
+        border: 1px solid rgba($white, 0.12);
+        border-radius: $radius-pill;
+        background-color: rgba($grouped, 0.6);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
     }
 
-    .actions-download .swap-enter-from .ios-icon {
-        transform: scale(0.8);
+    .peek-icon {
+        width: 1.125rem;
+        height: 1.125rem;
+    }
+
+    .preview {
+        position: absolute;
+        inset: calc(env(safe-area-inset-top) + 4.25rem) 0 $sheet-height;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        container-type: size;
+        transition: bottom 550ms cubic-bezier(0.22, 1, 0.36, 1);
+
+        :deep(.phone) {
+            --screen: min(300px, 64cqw, calc((100cqh - #{$spacer-4}) / 2.25));
+        }
+
+        @include reduced-motion {
+            transition: none;
+        }
+    }
+
+    .is-peeking .preview {
+        bottom: calc(env(safe-area-inset-bottom) + 5.5rem);
+    }
+
+    .form {
+        position: absolute;
+        inset: auto 0 0;
+        z-index: 1;
+        height: $sheet-height;
+        overflow: hidden;
+        padding: $spacer-4 max(env(safe-area-inset-right), 1.25rem) calc(env(safe-area-inset-bottom) + #{$spacer-4}) max(env(safe-area-inset-left), 1.25rem);
+        border-top: 1px solid rgba($white, 0.08);
+        border-radius: 1.75rem 1.75rem 0 0;
+        background-color: rgba(18, 18, 20, 0.8);
+        backdrop-filter: blur(28px) saturate(160%);
+        -webkit-backdrop-filter: blur(28px) saturate(160%);
+        transition: transform 550ms cubic-bezier(0.22, 1, 0.36, 1);
+
+        @include reduced-motion {
+            transition: none;
+        }
+    }
+
+    .is-peeking .form {
+        transform: translateY(105%);
+    }
+
+    .steps {
+        flex-shrink: 0;
+        margin-bottom: $spacer-4;
+    }
+
+    .fields {
+        flex: 1 1 auto;
+        min-height: 0;
+        margin: -4px;
+        padding: 4px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        mask-image: linear-gradient(to bottom, $black calc(100% - #{$spacer-4}), transparent);
+    }
+
+    .type-card {
+        min-height: 4rem;
+        padding-block: 0.625rem;
+    }
+
+    .actions {
+        flex-shrink: 0;
+        margin-top: auto;
+        padding-top: $spacer-4;
+    }
+
+    .peek-back {
+        position: absolute;
+        left: 50%;
+        bottom: calc(env(safe-area-inset-bottom) + #{$spacer-4});
+        z-index: 2;
+        display: block;
+        height: 3rem;
+        padding: $spacer-0 1.375rem;
+        font: inherit;
+        font-size: $font-size-subhead;
+        font-weight: $font-weight-semibold;
+        color: $label;
+        white-space: nowrap;
+        cursor: pointer;
+        border: 1px solid rgba($white, 0.14);
+        border-radius: $radius-pill;
+        background-color: rgba($grouped, 0.6);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        translate: -50% 0;
     }
 }
 </style>
