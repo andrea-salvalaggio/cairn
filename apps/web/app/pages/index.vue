@@ -204,11 +204,14 @@ const contacts = [
 
             <section class="form">
                 <nav class="steps" aria-label="Steps">
-                    <button v-for="(name, i) in steps" :key="name" type="button" class="steps-item"
-                        :aria-current="i === step ? 'step' : undefined" :disabled="!canReach(i)" @click="step = i">
-                        <span class="steps-bar" :class="{ 'is-done': i <= step }" aria-hidden="true" />
-                        <span><span class="steps-num">0{{ i + 1 }}</span> {{ name }}</span>
-                    </button>
+                    <div class="steps-list">
+                        <button v-for="(name, i) in steps" :key="name" type="button" class="steps-item" :class="{ 'is-done': i < step }"
+                            :aria-label="name" :aria-current="i === step ? 'step' : undefined" :disabled="!canReach(i)" @click="step = i">
+                            <svg class="steps-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                            <span class="steps-num">0{{ i + 1 }}</span>
+                            <span class="steps-name">{{ name }}</span>
+                        </button>
+                    </div>
                 </nav>
 
                 <!-- out-in: the old step leaves before the new one enters, so the form never holds both. -->
@@ -910,54 +913,75 @@ const contacts = [
 }
 
 .steps {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: $spacer-2;
+    display: flex;
+    justify-content: center;
     margin-bottom: $spacer-5;
 
     @include up($bp-md) {
+        justify-content: flex-start;
         margin-bottom: 2.5rem;
     }
 }
 
+.steps-list {
+    display: flex;
+    gap: $spacer-2;
+}
+
 .steps-item {
     display: flex;
-    flex-direction: column;
-    gap: 0.625rem;
-    min-height: $row-height;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
     padding: $spacer-0;
-    border: 0;
-    background: none;
-    font-size: $font-size-footnote;
-    font-weight: $font-weight-medium;
-    text-align: left;
+    overflow: hidden;
+    white-space: nowrap;
     color: $label-muted;
     cursor: pointer;
+    border: 1.5px solid $gray-2;
+    border-radius: $radius-pill;
+    background-color: transparent;
+    transition: width 520ms cubic-bezier(0.34, 1.3, 0.64, 1), background-color 300ms ease, border-color 300ms ease, color 300ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+
+    &.is-done,
+    &[aria-current="step"] {
+        color: $on-tint;
+        border-color: $tint;
+        background-color: $tint;
+    }
 
     &[aria-current="step"] {
-        color: $label;
+        width: 7.25rem;
+        gap: 0.375rem;
+    }
+
+    &:not(:disabled, [aria-current="step"]) {
+        @include hover {
+            transform: scale(1.08);
+        }
+    }
+
+    &:not(:disabled, .is-done, [aria-current="step"]) {
+        @include hover {
+            color: $label;
+            border-color: $gray;
+        }
+    }
+
+    &:active:not(:disabled) {
+        transform: scale(0.96);
+        transition-duration: 520ms, 300ms, 300ms, 300ms, 100ms;
     }
 
     &:disabled {
-        color: $label-tertiary;
+        opacity: 0.4;
         cursor: default;
     }
 
     &:focus-visible {
         outline: 2px solid $tint;
-        outline-offset: 4px;
-        border-radius: $radius-1;
-    }
-}
-
-.steps-bar {
-    height: 4px;
-    border-radius: 2px;
-    background-color: $elevated;
-    transition: background-color 300ms ease;
-
-    &.is-done {
-        background-color: $tint;
+        outline-offset: 3px;
     }
 
     @include reduced-motion {
@@ -965,8 +989,59 @@ const contacts = [
     }
 }
 
+.steps-check {
+    flex-shrink: 0;
+    width: 0;
+    height: 1rem;
+    opacity: 0;
+    transition: width 400ms $ease-out, opacity 250ms ease;
+
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+
+    .is-done & {
+        width: 1rem;
+        opacity: 1;
+    }
+}
+
 .steps-num {
+    max-width: 1.5rem;
+    overflow: hidden;
     font-family: $font-mono;
+    font-size: 0.75rem;
+    font-weight: $font-weight-medium;
+    transition: max-width 400ms $ease-out;
+
+    .is-done & {
+        max-width: 0;
+    }
+}
+
+.steps-name {
+    max-width: 0;
+    overflow: hidden;
+    font-size: 0.8125rem;
+    font-weight: $font-weight-semibold;
+    opacity: 0;
+    transition: max-width 450ms $ease-out, opacity 250ms ease;
+
+    [aria-current="step"] & {
+        max-width: 4.5rem;
+        opacity: 1;
+        transition-delay: 0ms, 180ms;
+    }
+}
+
+.steps-check,
+.steps-num,
+.steps-name {
+    @include reduced-motion {
+        transition: none;
+    }
 }
 
 .field-swap-enter-active {
