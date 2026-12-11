@@ -79,6 +79,8 @@ $bp-md: 48rem;
 $bp-lg: 62rem;
 // A phone held sideways: short and wide, whatever its width breakpoint.
 $phone-landscape: "(orientation: landscape) and (max-height: 30rem)";
+// A phone held upright: the form becomes a sheet over the preview.
+$phone-portrait: "(orientation: portrait) and (max-width: 47.99875rem)";
 
 @mixin up($bp) {
     @media (min-width: $bp) {

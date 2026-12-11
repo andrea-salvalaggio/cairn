@@ -185,6 +185,18 @@ const focus = computed(() => [undefined, 'dots', titleFocused.value ? 'title' : 
 // Past the Date step only once the dates make a wallpaper, so the last step's buttons are never dead.
 const datesReady = computed(() => !missingDate.value && !(['birthDate', 'startDate', 'targetDate'] as const).some(fieldError))
 const canReach = (i: number) => i <= DATE_STEP || datesReady.value
+// Phones: the form is a sheet of fixed height over the preview, so every step starts at the same place.
+// Peeking slides the sheet away and the phone grows into the whole screen.
+// Same query as $phone-portrait in _variables.scss.
+const sheetQuery = matchMedia('(orientation: portrait) and (max-width: 47.99875rem)')
+const sheetLayout = ref(sheetQuery.matches)
+const onSheetQuery = () => (sheetLayout.value = sheetQuery.matches)
+const peekingRaw = ref(false)
+// Rotating or widening the window leaves the sheet layout, and the form must not stay hidden there.
+const peeking = computed({ get: () => peekingRaw.value && sheetLayout.value, set: (v: boolean) => (peekingRaw.value = v) })
+onMounted(() => sheetQuery.addEventListener('change', onSheetQuery))
+onBeforeUnmount(() => sheetQuery.removeEventListener('change', onSheetQuery))
+
 const stepTitle = useTemplateRef<HTMLElement>('stepTitle')
 // The pressed button may be gone with the old step, so keyboard and screen reader land on the new question.
 const focusStep = () => stepTitle.value?.focus()
@@ -197,10 +209,13 @@ const contacts = [
 
 <template>
     <main class="editor">
-        <div class="workspace">
+        <div class="workspace" :class="{ 'is-peeking': peeking }">
             <header class="intro">
                 <h1><CairnLogo /></h1>
                 <p>A wallpaper that grows, <span class="intro-line">one stone at a time.</span></p>
+                <button type="button" class="peek-toggle" :aria-label="peeking ? 'Back to editing' : 'Preview full screen'" @click="peeking = !peeking">
+                    <UIcon :name="peeking ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'" class="peek-icon" />
+                </button>
             </header>
 
             <section class="preview" aria-label="Wallpaper preview">
@@ -208,7 +223,7 @@ const contacts = [
                 <IPhoneMockup :device="device" :svg="result.svg" :theme="form.theme" :time-zone="form.timeZone" :now="now" :focus="focus" />
             </section>
 
-            <section class="form">
+            <section class="form" :inert="peeking">
                 <nav class="steps" aria-label="Steps">
                     <div class="steps-list">
                         <button v-for="(name, i) in steps" :key="name" type="button" class="steps-item" :class="{ 'is-done': i < step }"
@@ -349,6 +364,10 @@ const contacts = [
                     </button>
                 </div>
             </section>
+
+            <Transition name="field-swap">
+                <button v-if="peeking" type="button" class="peek-back" @click="peeking = false">Back to editing</button>
+            </Transition>
         </div>
 
         <SetupGuide v-model:open="guideOpen" :url="liveUrl" />
@@ -1172,4 +1191,158 @@ const contacts = [
     }
 }
 
+
+.peek-toggle,
+.peek-back {
+    display: none;
+}
+
+$sheet-height: 52dvh;
+
+@media #{$phone-portrait} {
+    .editor {
+        padding: $spacer-0;
+    }
+
+    .credits {
+        display: none;
+    }
+
+    .workspace {
+        position: fixed;
+        inset: 0;
+        display: block;
+        align-self: stretch;
+        overflow: hidden;
+    }
+
+    .intro {
+        position: absolute;
+        inset: 0 0 auto;
+        z-index: 2;
+        padding: calc(env(safe-area-inset-top) + #{$spacer-3}) max(env(safe-area-inset-right), #{$spacer}) $spacer-3 max(env(safe-area-inset-left), #{$spacer});
+
+        p {
+            display: none;
+        }
+
+        &::after {
+            content: none;
+        }
+    }
+
+    .peek-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        padding: $spacer-0;
+        color: $label;
+        cursor: pointer;
+        border: 1px solid rgba($white, 0.12);
+        border-radius: $radius-pill;
+        background-color: rgba($grouped, 0.6);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+    }
+
+    .peek-icon {
+        width: 1.125rem;
+        height: 1.125rem;
+    }
+
+    .preview {
+        position: absolute;
+        inset: calc(env(safe-area-inset-top) + 4.25rem) 0 $sheet-height;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        container-type: size;
+        transition: bottom 550ms cubic-bezier(0.22, 1, 0.36, 1);
+
+        :deep(.phone) {
+            --screen: min(300px, 64cqw, calc((100cqh - #{$spacer-4}) / 2.25));
+        }
+
+        @include reduced-motion {
+            transition: none;
+        }
+    }
+
+    .is-peeking .preview {
+        bottom: calc(env(safe-area-inset-bottom) + 5.5rem);
+    }
+
+    .form {
+        position: absolute;
+        inset: auto 0 0;
+        z-index: 1;
+        height: $sheet-height;
+        overflow: hidden;
+        padding: $spacer-4 max(env(safe-area-inset-right), 1.25rem) calc(env(safe-area-inset-bottom) + #{$spacer-4}) max(env(safe-area-inset-left), 1.25rem);
+        border-top: 1px solid rgba($white, 0.08);
+        border-radius: 1.75rem 1.75rem 0 0;
+        background-color: rgba(18, 18, 20, 0.8);
+        backdrop-filter: blur(28px) saturate(160%);
+        -webkit-backdrop-filter: blur(28px) saturate(160%);
+        transition: transform 550ms cubic-bezier(0.22, 1, 0.36, 1);
+
+        @include reduced-motion {
+            transition: none;
+        }
+    }
+
+    .is-peeking .form {
+        transform: translateY(105%);
+    }
+
+    .steps {
+        flex-shrink: 0;
+        margin-bottom: $spacer-4;
+    }
+
+    .fields {
+        flex: 1 1 auto;
+        min-height: 0;
+        margin: -4px;
+        padding: 4px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        mask-image: linear-gradient(to bottom, $black calc(100% - #{$spacer-4}), transparent);
+    }
+
+    .type-card {
+        min-height: 4rem;
+        padding-block: 0.625rem;
+    }
+
+    .actions {
+        flex-shrink: 0;
+        margin-top: auto;
+        padding-top: $spacer-4;
+    }
+
+    .peek-back {
+        position: absolute;
+        left: 50%;
+        bottom: calc(env(safe-area-inset-bottom) + #{$spacer-4});
+        z-index: 2;
+        display: block;
+        height: 3rem;
+        padding: $spacer-0 1.375rem;
+        font: inherit;
+        font-size: $font-size-subhead;
+        font-weight: $font-weight-semibold;
+        color: $label;
+        white-space: nowrap;
+        cursor: pointer;
+        border: 1px solid rgba($white, 0.14);
+        border-radius: $radius-pill;
+        background-color: rgba($grouped, 0.6);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        translate: -50% 0;
+    }
+}
 </style>
