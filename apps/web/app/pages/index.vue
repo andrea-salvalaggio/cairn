@@ -111,6 +111,8 @@ function onRadioKeys(e: KeyboardEvent) {
 }
 
 // Tab lands on the checked card, or the first one while an older model is picked from the list.
+// Older models live in a list that takes the cards' place: the step never shows both.
+const otherModel = ref(false)
 const tabbableCard = computed(() => Math.max(0, featuredModels.findIndex(m => m.model === form.model)))
 
 const today = computed(() => todayInTimeZone(form.timeZone, now.value))
@@ -293,7 +295,8 @@ function trackGlow(event: PointerEvent) {
                         <h2 ref="stepTitle" class="step-title" tabindex="-1">Which iPhone?</h2>
                         <p class="step-sub">We render it at the exact pixel size of your screen.</p>
                     </header>
-                    <div class="device-list" role="radiogroup" aria-label="iPhone model" @keydown="onRadioKeys">
+                    <Transition name="field-swap" mode="out-in">
+                    <div v-if="!otherModel" class="device-list" role="radiogroup" aria-label="iPhone model" @keydown="onRadioKeys">
                         <button v-for="(m, i) in featuredModels" :key="m.model" type="button" role="radio"
                             :aria-checked="form.model === m.model" :tabindex="i === tabbableCard ? 0 : -1"
                             :aria-label="m.model" class="device-card" @click="form.model = m.model">
@@ -304,24 +307,25 @@ function trackGlow(event: PointerEvent) {
                             </span>
                         </button>
                     </div>
-                    <label class="field">
-                        <span class="field-label">Or pick your model</span>
-                        <span class="field-box">
-                            <select v-model="form.model" class="field-input">
-                                <option v-for="m in models" :key="m.model" :value="m.model">{{ m.model }}</option>
-                            </select>
-                            <UIcon name="i-lucide-chevrons-up-down" class="field-icon" />
-                        </span>
+                    <label v-else class="field-box">
+                        <span class="sr-only">iPhone model</span>
+                        <select v-model="form.model" class="field-input">
+                            <option v-for="m in models" :key="m.model" :value="m.model">{{ m.model }}</option>
+                        </select>
+                        <UIcon name="i-lucide-chevrons-up-down" class="field-icon" />
                     </label>
-                    <label class="field">
-                        <span class="field-label">Time zone</span>
-                        <span class="field-box">
-                            <select v-model="form.timeZone" class="field-input">
-                                <option v-for="z in timeZones" :key="z.zone" :value="z.zone">{{ z.label }}</option>
-                            </select>
-                            <UIcon name="i-lucide-chevrons-up-down" class="field-icon" />
-                        </span>
-                        <p class="field-hint">The wallpaper turns over at midnight in this time zone. Nothing is stored: your settings live in the link.</p>
+                    </Transition>
+                    <button type="button" class="device-toggle" @click="otherModel = !otherModel">
+                        <Transition name="swap" mode="out-in">
+                            <span :key="String(otherModel)">{{ otherModel ? 'Show the latest iPhones' : 'Another iPhone?' }}</span>
+                        </Transition>
+                    </button>
+                    <label class="field-box tz-row">
+                        <span class="tz-label">Time zone</span>
+                        <select v-model="form.timeZone" class="field-input tz-select">
+                            <option v-for="z in timeZones" :key="z.zone" :value="z.zone">{{ z.label }}</option>
+                        </select>
+                        <UIcon name="i-lucide-chevrons-up-down" class="field-icon" />
                     </label>
                 </div>
                 </Transition>
@@ -854,6 +858,42 @@ function trackGlow(event: PointerEvent) {
     border: 2px solid $gray;
     border-radius: 0.625rem;
     transition: border-color 150ms ease;
+}
+
+.device-toggle {
+    align-self: flex-start;
+    margin-top: -$spacer-2;
+    padding: $spacer-0;
+    font: inherit;
+    font-size: $font-size-subhead;
+    color: $tint;
+    cursor: pointer;
+    border: 0;
+    background: none;
+
+    @include hover {
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        outline: 2px solid $tint;
+        outline-offset: 2px;
+        border-radius: $radius-1;
+    }
+}
+
+.tz-row {
+    cursor: pointer;
+}
+
+.tz-label {
+    flex-shrink: 0;
+}
+
+.tz-select {
+    color: $label-muted;
+    text-align: right;
+    text-align-last: right;
 }
 
 .device-card-text {
