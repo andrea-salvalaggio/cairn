@@ -25,10 +25,6 @@ button,
     -webkit-touch-callout: none;
 }
 
-html.is-loading .editor :is(.intro, .preview, .form) {
-    animation-play-state: paused;
-}
-
 body {
     margin: $spacer-0;
     font-family: $font-sans;
