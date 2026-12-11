@@ -176,6 +176,12 @@ const guideOpen = ref(false)
 const steps = ['Type', 'Date', 'Style', 'Device']
 const DATE_STEP = 1
 const step = ref(0)
+// What the preview lights at each step: the stones while picking the date, the title and counter while styling,
+// narrowed to the title alone while its field is being typed in.
+const titleFocused = ref(false)
+// The field can leave the page while focused, and then no blur arrives.
+watch(step, () => (titleFocused.value = false))
+const focus = computed(() => [undefined, 'dots', titleFocused.value ? 'title' : 'heading', undefined][step.value] as 'dots' | 'heading' | 'title' | undefined)
 // Past the Date step only once the dates make a wallpaper, so the last step's buttons are never dead.
 const datesReady = computed(() => !missingDate.value && !(['birthDate', 'startDate', 'targetDate'] as const).some(fieldError))
 const canReach = (i: number) => i <= DATE_STEP || datesReady.value
@@ -199,7 +205,7 @@ const contacts = [
 
             <section class="preview" aria-label="Wallpaper preview">
                 <span class="preview-grain" aria-hidden="true" />
-                <IPhoneMockup :device="device" :svg="result.svg" :theme="form.theme" :time-zone="form.timeZone" :now="now" />
+                <IPhoneMockup :device="device" :svg="result.svg" :theme="form.theme" :time-zone="form.timeZone" :now="now" :focus="focus" />
             </section>
 
             <section class="form">
@@ -261,7 +267,7 @@ const contacts = [
                     <label class="field">
                         <span class="field-label">Title</span>
                         <span class="field-box" :class="{ 'is-invalid': emojiBlocked }">
-                            <input :value="form.titles[form.theme]" class="field-input" maxlength="48" :placeholder="defaultTitles[form.theme]" @input="onTitleInput">
+                            <input :value="form.titles[form.theme]" class="field-input" maxlength="48" :placeholder="defaultTitles[form.theme]" @input="onTitleInput" @focus="titleFocused = true" @blur="titleFocused = false">
                         </span>
                         <p v-if="emojiBlocked" class="field-hint field-error" role="alert">Emoji aren’t supported on the wallpaper.</p>
                     </label>
