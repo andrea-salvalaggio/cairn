@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- The ochre stone (a printed peak, same shape as the wallpaper's) on a transparent ground. -->
-  <svg x="3" y="4.58" width="26" height="22.85" viewBox="-66 -60 132 116">
-    <path fill="#FF9F0A" stroke="#FF9F0A" stroke-width="10" stroke-linejoin="round" d="M-53 50L-41.3 17.4L-20.3 -19.3L-9 -54L8.5 -16.7L32.6 14.3L53 50L0.2 48Z"/>
+  <!-- The ochre stone (the wallpaper's triangle) on a transparent ground. -->
+  <svg x="3" y="4.74" width="26" height="22.52" viewBox="-50 -86.6 100 86.6">
+    <path fill="#FF9F0A" d="M-50 0L50 0L0 -86.6Z"/>
   </svg>
 </svg>

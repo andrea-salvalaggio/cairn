@@ -21,16 +21,16 @@ describe('render', () => {
 
     it('keeps the dot size fixed in points, whatever the amount of data', () => {
         const goal = parseConfig({ v: 1, theme: 'goal', device: 'iphone-6.1', startDate: '2026-01-01', targetDate: '2040-01-01' })
-        expect(render(birthday, TODAY)).toContain('stroke-width="2.1"')
-        expect(render(goal, TODAY)).toContain('stroke-width="2.1"')
+        expect(render(birthday, TODAY)).toContain('d="M-24 24L24 24')
+        expect(render(goal, TODAY)).toContain('d="M-24 24L24 24')
     })
 
-    it('lays dots bottom-up on a square grid', () => {
+    it('lays dots bottom-up, every other row shifted half a pitch', () => {
         const pos = cellPositions(render(birthday, TODAY))
         const first = pos[0]! // cell 0: base row, column 0
         const second = pos[13]! // cell 13: second row, column 0 (13 columns)
         expect(first.y - second.y).toBe(60) // the second row sits one pitch above the first (60 px at 3x)
-        expect(second.x).toBe(first.x) // with no offset
+        expect(second.x - first.x).toBe(30) // half a pitch to the right, resting between two below
     })
 
     it('left-aligns an incomplete top row and the text with the grid', () => {
@@ -40,7 +40,7 @@ describe('render', () => {
         const pos = cellPositions(svg).map(p => p.x)
         expect(pos[104]).toBe(pos[0])
         const titleX = Number(svg.match(/<g id="title"><text x="([\d.]+)"/)![1])
-        expect(titleX).toBe(pos[0]! - 21) // the grid's left edge
+        expect(titleX).toBe(pos[0]! - 24) // the grid's left edge
     })
 
     it('colors only the current dot with the accent', () => {
@@ -53,7 +53,7 @@ describe('render', () => {
         for (const config of [birthday, anniversary]) {
             const svg = render(config, TODAY)
             const titleY = Number(svg.match(/<g id="title"><text x="[\d.]+" y="([\d.]+)"/)![1])
-            const baseBottom = Math.max(...cellPositions(svg).map(p => p.y)) + 21
+            const baseBottom = Math.max(...cellPositions(svg).map(p => p.y)) + 24
             const capTop = titleY - 20 * 3 * 0.75 // title cap height at 3x
             expect(Math.abs((capTop + baseBottom) / 2 - 2556 * 0.57)).toBeLessThan(1)
         }

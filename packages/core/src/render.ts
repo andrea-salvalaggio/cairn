@@ -6,7 +6,7 @@ import { buildModel, type Cell } from './model'
 /** Layout constants in points. Dot size is fixed by design (docs/adr/0002-fixed-dot-size.md). */
 export const LAYOUT = {
     pitch: 20,
-    dot: 14,
+    dot: 16,
     /** Centre of the whole block (title, counter, dots) as a fraction of the screen height:
      *  the middle of the free area between the clock and the Lock Screen buttons. Provisional. */
     blockCenter: 0.57,
@@ -32,34 +32,13 @@ function fill(cell: Cell, colors: Colors): string {
 }
 
 /**
- * A hand-printed peak: each cell gets its own width, height and lean plus a few small notches along the edges,
- * like a block print. The values come from the cell index alone, so the same day always draws the same wallpaper.
- * The peak sits on the row line and is drawn around 0,0, then moved into place with translate().
+ * A stone: an equilateral triangle with sharp corners, its base on the row line.
+ * Drawn around 0,0, then moved into place with translate().
  */
-function peak(i: number, cx: number, cy: number, d: number, color: string): string {
-    let seed = (i * 2654435761 + 12345) % 4294967296
-    const rnd = () => {
-        seed = (seed * 1664525 + 1013904223) % 4294967296
-        return seed / 4294967296
-    }
-    const w = d * (1.0 + 0.15 * rnd())
-    const h = d * (0.9 + 0.15 * rnd())
-    const lean = d * (rnd() - 0.5) * 0.2
-    const base = d * 0.5
-    const left: [number, number] = [-w / 2, base]
-    const right: [number, number] = [w / 2, base]
-    const apex: [number, number] = [lean, base - h]
-    const notch = d * 0.07
-    const edge = (a: [number, number], b: [number, number], parts: number) =>
-        Array.from({ length: parts - 1 }, (_, t): [number, number] => {
-            const u = (t + 1) / parts
-            const x = a[0] + (b[0] - a[0]) * u + (rnd() - 0.5) * notch
-            const y = a[1] + (b[1] - a[1]) * u + (rnd() - 0.5) * notch
-            return [x, y]
-        })
-    const points = [left, ...edge(left, apex, 3), apex, ...edge(apex, right, 3), right, ...edge(right, left, 2)]
-    const path = `M${points.map(([x, y]) => `${n(x)} ${n(y)}`).join('L')}Z`
-    return `<path d="${path}" transform="translate(${n(cx)} ${n(cy)})" fill="${color}" stroke="${color}" stroke-width="${n(d * 0.05)}" stroke-linejoin="round"/>`
+function stone(cx: number, cy: number, d: number, color: string): string {
+    const base = d / 2
+    const apex = base - d * Math.sqrt(3) / 2
+    return `<path d="M${n(-d / 2)} ${n(base)}L${n(d / 2)} ${n(base)}L0 ${n(apex)}Z" transform="translate(${n(cx)} ${n(cy)})" fill="${color}"/>`
 }
 
 /**
@@ -74,10 +53,12 @@ export function render(config: Config, today: string): string {
 
     const pitch = Math.round(LAYOUT.pitch * scale)
     const dot = Math.round(LAYOUT.dot * scale)
-    // A square grid laid from the bottom up, left to right: the pile grows upwards like a cairn.
-    const gridWidth = (model.columns - 1) * pitch + dot
-    const x0 = Math.round((W - gridWidth) / 2) // left edge of the grid; the text aligns to it
+    // Laid from the bottom up, left to right, every other row shifted half a pitch:
+    // each stone rests between two below it, the same pile as the logo.
     const rows = Math.ceil(model.cells.length / model.columns)
+    const stagger = rows > 1 ? pitch / 2 : 0
+    const gridWidth = (model.columns - 1) * pitch + dot + stagger
+    const x0 = Math.round((W - gridWidth) / 2) // left edge of the grid; the text aligns to it
     // The base row is placed so the whole block, from the title's cap height to the bottom of the base row, is centred.
     const above = (LAYOUT.titleSize * 0.75 + LAYOUT.counterGap + LAYOUT.dotsGap) * scale
     const base = Math.round(H * LAYOUT.blockCenter + (above + (rows - 1) * pitch - dot / 2) / 2)
@@ -85,9 +66,10 @@ export function render(config: Config, today: string): string {
 
     const cells = model.cells
         .map((cell, i) => {
-            const cx = x0 + dot / 2 + (i % model.columns) * pitch
-            const cy = base - Math.floor(i / model.columns) * pitch
-            return peak(i, cx, cy, dot, fill(cell, colors))
+            const row = Math.floor(i / model.columns)
+            const cx = x0 + dot / 2 + (i % model.columns) * pitch + (row % 2) * stagger
+            const cy = base - row * pitch
+            return stone(cx, cy, dot, fill(cell, colors))
         })
         .join('')
 
