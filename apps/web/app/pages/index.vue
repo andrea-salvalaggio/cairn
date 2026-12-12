@@ -185,8 +185,8 @@ const focus = computed(() => [undefined, 'dots', titleFocused.value ? 'title' : 
 // Past the Date step only once the dates make a wallpaper, so the last step's buttons are never dead.
 const datesReady = computed(() => !missingDate.value && !(['birthDate', 'startDate', 'targetDate'] as const).some(fieldError))
 const canReach = (i: number) => i <= DATE_STEP || datesReady.value
-// Phones: the form is a sheet of fixed height over the preview, so every step starts at the same place.
-// Peeking slides the sheet away and the phone grows into the whole screen.
+// Phones: the form flows like the desktop column, so the fields get all the room and the buttons scroll into view.
+// Peeking lays the phone over the whole screen.
 // Same query as $phone-portrait in _variables.scss.
 const sheetQuery = matchMedia('(orientation: portrait) and (max-width: 47.99875rem)')
 const sheetLayout = ref(sheetQuery.matches)
@@ -213,8 +213,8 @@ const contacts = [
             <header class="intro">
                 <h1><CairnLogo /></h1>
                 <p>A wallpaper that grows, <span class="intro-line">one stone at a time.</span></p>
-                <button type="button" class="peek-toggle" :aria-label="peeking ? 'Back to editing' : 'Preview full screen'" @click="peeking = !peeking">
-                    <UIcon :name="peeking ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'" class="peek-icon" />
+                <button type="button" class="peek-toggle" :aria-label="peeking ? 'Back to editing' : 'Show preview'" @click="peeking = !peeking">
+                    <UIcon :name="peeking ? 'i-lucide-x' : 'i-lucide-smartphone'" class="peek-icon" />
                 </button>
             </header>
 
@@ -644,7 +644,7 @@ const contacts = [
 .step-title {
     margin: $spacer-0;
     font-family: $font-heading;
-    font-size: $font-size-hero-sm;
+    font-size: clamp(#{$font-size-hero-sm}, 10.5vw, #{$font-size-hero});
     font-weight: $font-weight-bold;
     line-height: 1.05;
     letter-spacing: -0.03em;
@@ -939,11 +939,9 @@ const contacts = [
 
 .steps {
     display: flex;
-    justify-content: center;
-    margin-bottom: $spacer-5;
+    margin-bottom: $spacer-6;
 
     @include up($bp-md) {
-        justify-content: flex-start;
         margin-bottom: 2.5rem;
     }
 }
@@ -1197,38 +1195,27 @@ const contacts = [
     display: none;
 }
 
-$sheet-height: 52dvh;
-
 @media #{$phone-portrait} {
-    .editor {
-        padding: $spacer-0;
-    }
-
-    .credits {
-        display: none;
-    }
-
     .workspace {
-        position: fixed;
-        inset: 0;
-        display: block;
-        align-self: stretch;
-        overflow: hidden;
+        grid-template-areas: "intro" "form";
     }
 
     .intro {
-        position: absolute;
-        inset: 0 0 auto;
-        z-index: 2;
-        padding: calc(env(safe-area-inset-top) + #{$spacer-3}) max(env(safe-area-inset-right), #{$spacer}) $spacer-3 max(env(safe-area-inset-left), #{$spacer});
+        position: sticky;
+        top: 0;
+        z-index: 4;
+        padding: calc(env(safe-area-inset-top) + #{$spacer-3}) $spacer-0 $spacer-3;
+        background-color: $bg;
+        box-shadow: 0 0 0 100vmax $bg;
+        clip-path: inset(0 -100vmax);
 
         p {
             display: none;
         }
+    }
 
-        &::after {
-            content: none;
-        }
+    .editor {
+        padding-top: $spacer-0;
     }
 
     .peek-toggle {
@@ -1243,8 +1230,6 @@ $sheet-height: 52dvh;
         border: 1px solid rgba($white, 0.12);
         border-radius: $radius-pill;
         background-color: rgba($grouped, 0.6);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
     }
 
     .peek-icon {
@@ -1253,81 +1238,53 @@ $sheet-height: 52dvh;
     }
 
     .preview {
-        position: absolute;
-        inset: calc(env(safe-area-inset-top) + 4.25rem) 0 $sheet-height;
+        position: fixed;
+        inset: 0;
+        z-index: 3;
         display: flex;
         align-items: center;
         justify-content: center;
+        padding: calc(env(safe-area-inset-top) + 4.75rem) $spacer-0 calc(env(safe-area-inset-bottom) + 5.5rem);
         container-type: size;
-        transition: bottom 550ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color: $bg;
+        visibility: hidden;
+        opacity: 0;
+        transition: opacity 300ms ease, visibility 0s 300ms;
 
         :deep(.phone) {
             --screen: min(300px, 64cqw, calc((100cqh - #{$spacer-4}) / 2.25));
+            scale: 0.96;
+            transition: scale 550ms cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         @include reduced-motion {
             transition: none;
+
+            :deep(.phone) {
+                transition: none;
+            }
         }
     }
 
     .is-peeking .preview {
-        bottom: calc(env(safe-area-inset-bottom) + 5.5rem);
-    }
+        visibility: visible;
+        opacity: 1;
+        transition: opacity 300ms ease;
 
-    .form {
-        position: absolute;
-        inset: auto 0 0;
-        z-index: 1;
-        height: $sheet-height;
-        overflow: hidden;
-        padding: $spacer-4 max(env(safe-area-inset-right), 1.25rem) calc(env(safe-area-inset-bottom) + #{$spacer-4}) max(env(safe-area-inset-left), 1.25rem);
-        border-top: 1px solid rgba($white, 0.08);
-        border-radius: 1.75rem 1.75rem 0 0;
-        background-color: rgba(18, 18, 20, 0.8);
-        backdrop-filter: blur(28px) saturate(160%);
-        -webkit-backdrop-filter: blur(28px) saturate(160%);
-        transition: transform 550ms cubic-bezier(0.22, 1, 0.36, 1);
+        :deep(.phone) {
+            scale: 1;
+        }
 
         @include reduced-motion {
             transition: none;
         }
     }
 
-    .is-peeking .form {
-        transform: translateY(105%);
-    }
-
-    .steps {
-        flex-shrink: 0;
-        margin-bottom: $spacer-4;
-    }
-
-    .fields {
-        flex: 1 1 auto;
-        min-height: 0;
-        margin: -4px;
-        padding: 4px;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        mask-image: linear-gradient(to bottom, $black calc(100% - #{$spacer-4}), transparent);
-    }
-
-    .type-card {
-        min-height: 4rem;
-        padding-block: 0.625rem;
-    }
-
-    .actions {
-        flex-shrink: 0;
-        margin-top: auto;
-        padding-top: $spacer-4;
-    }
-
     .peek-back {
-        position: absolute;
+        position: fixed;
         left: 50%;
         bottom: calc(env(safe-area-inset-bottom) + #{$spacer-4});
-        z-index: 2;
+        z-index: 4;
         display: block;
         height: 3rem;
         padding: $spacer-0 1.375rem;
