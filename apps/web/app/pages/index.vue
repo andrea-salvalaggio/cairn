@@ -199,7 +199,14 @@ onBeforeUnmount(() => sheetQuery.removeEventListener('change', onSheetQuery))
 
 const stepTitle = useTemplateRef<HTMLElement>('stepTitle')
 // The pressed button may be gone with the old step, so keyboard and screen reader land on the new question.
-const focusStep = () => stepTitle.value?.focus()
+// On phones focus would jump the page; the glide to the top below moves it instead.
+const focusStep = () => stepTitle.value?.focus({ preventScroll: sheetLayout.value })
+const stepDir = ref<'next' | 'prev'>('next')
+watch(step, (now, before) => {
+    stepDir.value = now > before ? 'next' : 'prev'
+    if (!sheetLayout.value) return
+    window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+})
 
 const contacts = [
     { label: 'LinkedIn', icon: 'i-fa7-brands-linkedin-in', href: 'https://linkedin.com/in/andrea-salvalaggio' },
@@ -235,8 +242,11 @@ const contacts = [
                     </div>
                 </nav>
 
-                <!-- out-in: the old step leaves before the new one enters, so the form never holds both. -->
-                <Transition name="field-swap" mode="out-in" @enter="focusStep">
+                <!-- out-in: the old step leaves before the new one enters, so the form never holds both.
+                     Phones slide both at once instead, stacked in one grid cell so the page keeps its height. -->
+                <div class="step-stage">
+                <Transition :name="sheetLayout ? `step-${stepDir}` : 'field-swap'" :mode="sheetLayout ? undefined : 'out-in'"
+                    :duration="sheetLayout ? { enter: 660, leave: 520 } : undefined" @enter="focusStep">
                 <div v-if="step === 0" key="type" class="fields">
                     <h2 ref="stepTitle" class="step-title" tabindex="-1">What should <br class="step-title-break">it count?</h2>
                     <div class="type-list" role="radiogroup" aria-label="Wallpaper type" @keydown="onRadioKeys">
@@ -344,6 +354,7 @@ const contacts = [
                     </label>
                 </div>
                 </Transition>
+                </div>
 
                 <Transition name="swap">
                     <p v-if="result.error && !result.error.field" class="ios-footnote form-error" role="alert">{{ result.error.message }}</p>
@@ -1092,6 +1103,62 @@ const contacts = [
     }
 }
 
+.step-stage {
+    display: grid;
+
+    > * {
+        grid-area: 1 / 1;
+    }
+}
+
+.step-next-enter-active,
+.step-prev-enter-active {
+    transition: transform 520ms $ease-out, opacity 360ms ease;
+
+    > * {
+        transition: transform 520ms $ease-out;
+    }
+
+    @each $n, $delay in (2: 45ms, 3: 90ms, 'n+4': 135ms) {
+        > :nth-child(#{$n}) {
+            transition-delay: $delay;
+        }
+    }
+}
+
+.step-next-leave-active,
+.step-prev-leave-active {
+    pointer-events: none;
+    transition: transform 520ms $ease-out, opacity 240ms ease;
+
+    > * {
+        transition: transform 520ms $ease-out;
+    }
+}
+
+@each $cls, $sign in (step-next-enter-from: 1, step-next-leave-to: -1, step-prev-enter-from: -1, step-prev-leave-to: 1) {
+    .#{$cls} {
+        opacity: 0;
+        transform: translateX($sign * 32%);
+
+        @each $n, $shift in (1: 36px, 2: 72px, 3: 108px, 'n+4': 144px) {
+            > :nth-child(#{$n}) {
+                transform: translateX($sign * $shift);
+            }
+        }
+    }
+}
+
+@include reduced-motion {
+    [class*="step-next-"],
+    [class*="step-prev-"] {
+        &,
+        > * {
+            transform: none !important;
+        }
+    }
+}
+
 @keyframes enter {
     from {
         opacity: 0;
@@ -1198,6 +1265,25 @@ const contacts = [
 @media #{$phone-portrait} {
     .workspace {
         grid-template-areas: "intro" "form";
+        grid-template-rows: auto 1fr;
+        min-height: 100dvh;
+    }
+
+    .actions {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        margin-top: auto;
+        padding: $spacer-4 $spacer-0 calc(env(safe-area-inset-bottom) + #{$spacer-4});
+
+        &::before {
+            content: "";
+            position: absolute;
+            inset: -2.5rem -100vmax 0;
+            z-index: -1;
+            pointer-events: none;
+            background: linear-gradient(rgba($bg, 0), $bg 2.5rem);
+        }
     }
 
     .intro {
@@ -1216,6 +1302,7 @@ const contacts = [
 
     .editor {
         padding-top: $spacer-0;
+        overflow-x: clip;
     }
 
     .peek-toggle {
