@@ -1,15 +1,17 @@
 <script setup lang="ts">
-/** Three-step sheet that walks the user through the iOS Shortcut that refreshes the wallpaper daily. */
+/** Two-step sheet: add the shared Cairn Shortcut, then schedule it to refresh the wallpaper every morning. */
 const props = defineProps<{ url: string }>()
 const open = defineModel<boolean>('open', { default: false })
 
+// The shared Shortcut asks for the wallpaper link through an Import Question, so one Shortcut serves every user.
+const SHORTCUT_URL = 'https://www.icloud.com/shortcuts/b6d1340f59fa4aa99367576866dbef38'
+
 const STEPS = [
-    { title: 'Copy your wallpaper link', lead: 'This link always returns today’s wallpaper. Your settings live inside it, nothing is stored.' },
+    { title: 'Add the Shortcut', lead: 'We copy your wallpaper link and open the Cairn Shortcut. When it asks for your link, tap the field and choose Paste.' },
     // Every step's text sits at the top of the body, so title-to-text spacing is the same on each one.
     // Steps the user follows on the iPhone are a numbered list, not a sentence of commas.
-    { title: 'Create the Shortcut', instructions: ['Open Shortcuts on your iPhone', 'Tap +', 'Add these two actions'] },
     // iOS 27: the trigger is an action at the top of the same shortcut, no separate Automation tab.
-    { title: 'Run it every morning', instructions: ['In the same shortcut, open the actions', 'Choose the Automation category', 'Tap Time of Day and set it like this'] },
+    { title: 'Run it every morning', instructions: ['Open the Cairn shortcut and its actions', 'Choose the Automation category', 'Tap Time of Day and set it like this'] },
 ]
 
 const step = ref(0)
@@ -17,7 +19,6 @@ const direction = ref(1)
 const copied = ref(false)
 // The other steps need the link, so Continue (and the later dots) wait for the first copy.
 const linkCopied = ref(false)
-const onIos = /iPhone|iPad|iPod/.test(navigator.userAgent)
 
 let resetCopied: ReturnType<typeof setTimeout> | undefined
 
@@ -31,6 +32,7 @@ function go(to: number) {
     step.value = to
 }
 
+// The link's own navigation opens the Shortcut; the copy starts inside the same tap, so Paste finds the link there.
 async function copy(event: MouseEvent) {
     // Read before the await: the browser clears currentTarget once the click has been handled.
     const button = event.currentTarget as HTMLElement
@@ -109,56 +111,30 @@ function confetti(from: HTMLElement) {
 
         <template #body>
             <Transition :name="direction > 0 ? 'next' : 'prev'" mode="out-in">
-                <!-- 1. Link -->
+                <!-- 1. Add the shared Shortcut, the link already on the clipboard -->
                 <div v-if="step === 0" key="0" class="step">
                     <p class="lead">{{ STEPS[0]!.lead }}</p>
                     <div class="ios-group ios-group--elevated link">
                         <UIcon name="i-lucide-link" class="ios-icon link-icon" />
                         <code>{{ url }}</code>
                     </div>
-                    <button type="button" class="ios-button ios-button--tinted" @click="copy" @pointermove="trackGlow">
+                    <a :href="SHORTCUT_URL" target="_blank" rel="noopener" class="ios-button ios-button--tinted" @click="copy" @pointermove="trackGlow">
                         <Transition name="swap" mode="out-in">
                             <span :key="copied ? 'done' : 'idle'" class="ios-button-content">
-                                <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-copy'" class="ios-icon" />
-                                {{ copied ? 'Copied' : 'Copy link' }}
+                                <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-square-arrow-out-up-right'" class="ios-icon" />
+                                {{ copied ? 'Link copied' : 'Add the Shortcut' }}
                             </span>
                         </Transition>
-                    </button>
-                </div>
-
-                <!-- 2. Shortcut: a miniature of the two actions as they look in the Shortcuts app -->
-                <div v-else-if="step === 1" key="1" class="step step--tight">
-                    <ol class="instructions">
-                        <li v-for="line in STEPS[1]!.instructions" :key="line">{{ line }}</li>
-                    </ol>
-                    <!-- The trigger sits on top of the shortcut, dimmed: it is added in step 3. -->
-                    <div class="action action--later">
-                        <span class="action-icon action-icon--tint"><UIcon name="i-lucide-clock" class="action-glyph" /></span>
-                        <p>At <span class="token">6:00 AM</span>, <span class="token">Daily</span></p>
-                        <span class="later">Step 3</span>
-                    </div>
-                    <div class="connector" />
-                    <div class="action">
-                        <span class="action-icon action-icon--blue"><UIcon name="i-lucide-globe" class="action-glyph" /></span>
-                        <p>Get contents of <span class="token">your link</span></p>
-                    </div>
-                    <div class="connector" />
-                    <div class="action">
-                        <span class="action-icon action-icon--indigo"><UIcon name="i-lucide-image" class="action-glyph" /></span>
-                        <p>Set <span class="token">Lock Screen</span> wallpaper to <span class="token">Contents of URL</span></p>
-                    </div>
-                    <p class="ios-footnote hint">
-                        Tap the arrow on <em>Set Wallpaper</em> and turn off <strong>Crop to Subject</strong> and <strong>Show Preview</strong>.
-                    </p>
-                    <a v-if="onIos" href="shortcuts://create-shortcut" class="ios-button ios-button--tinted" @pointermove="trackGlow">
-                        <UIcon name="i-lucide-square-arrow-out-up-right" class="ios-icon" /> Open Shortcuts
                     </a>
+                    <p class="ios-footnote hint">
+                        Paste didn’t work? <button type="button" class="hint-copy" @click="copy">Copy the link again</button>
+                    </p>
                 </div>
 
-                <!-- 3. Automation -->
+                <!-- 2. Automation -->                <!-- 3. Automation -->
                 <div v-else key="2" class="step">
                     <ol class="instructions">
-                        <li v-for="line in STEPS[2]!.instructions" :key="line">{{ line }}</li>
+                        <li v-for="line in STEPS[1]!.instructions" :key="line">{{ line }}</li>
                     </ol>
                     <ol class="ios-group ios-group--elevated">
                         <li class="ios-row"><span>Automation</span><span class="ios-value">Time of Day</span></li>
@@ -216,10 +192,6 @@ function confetti(from: HTMLElement) {
     display: flex;
     flex-direction: column;
     gap: $spacer-3;
-
-    &--tight {
-        gap: 10px;
-    }
 }
 
 .link {
@@ -245,74 +217,6 @@ function confetti(from: HTMLElement) {
     color: $tint;
 }
 
-.action {
-    display: flex;
-    align-items: center;
-    gap: $spacer-3;
-    padding: $spacer-3 14px;
-    font-size: $font-size-subhead;
-    line-height: $line-height-relaxed;
-    border-radius: $radius;
-    background-color: $elevated;
-
-    p {
-        margin: $spacer-0;
-    }
-}
-
-.action-icon {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    color: $white;
-    border-radius: $radius-2;
-
-    &--blue {
-        background-color: $blue;
-    }
-
-    &--indigo {
-        background-color: $indigo;
-    }
-
-    &--tint {
-        background-color: $tint;
-    }
-}
-
-.action--later {
-    opacity: 0.55;
-}
-
-.later {
-    margin-left: auto;
-    font-size: $font-size-footnote;
-    white-space: nowrap;
-    color: $label-secondary;
-}
-
-.action-glyph {
-    width: 16px;
-    height: 16px;
-}
-
-.token {
-    padding: 1px 6px;
-    white-space: nowrap;
-    color: $blue-light;
-    border-radius: $radius-1;
-    background-color: rgba($blue, 0.18);
-}
-
-.connector {
-    width: 1px;
-    height: $spacer-3;
-    margin: $spacer-0 auto;
-    background-color: $separator;
-}
-
 .lead,
 .instructions {
     margin: $spacer-0 $spacer-0 $spacer-2;
@@ -336,6 +240,17 @@ function confetti(from: HTMLElement) {
     strong {
         color: $label;
     }
+}
+
+.hint-copy {
+    padding: $spacer-0;
+    font: inherit;
+    color: $tint;
+    cursor: pointer;
+    border: 0;
+    background: none;
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .note {
