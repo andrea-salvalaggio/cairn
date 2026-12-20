@@ -232,7 +232,6 @@ const onSwipeMove = (e: TouchEvent) => {
         swipe.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
     }
     if (swipe.axis === 'y') return
-    e.preventDefault()
     // A step with nowhere to go still moves, a third as far, so the swipe reads as refused.
     swipe.dx = canSwipe(dx < 0 ? 1 : -1) ? dx : dx / 3
     swipe.el.style.transition = 'none'
@@ -275,7 +274,7 @@ const contacts = [
                 <IPhoneMockup :device="device" :svg="result.svg" :theme="form.theme" :time-zone="form.timeZone" :now="now" :focus="focus" />
             </section>
 
-            <section class="form" :inert="peeking" @touchstart.passive="onSwipeStart" @touchmove="onSwipeMove" @touchend="onSwipeEnd" @touchcancel="onSwipeEnd">
+            <section class="form" :inert="peeking" @touchstart.passive="onSwipeStart" @touchmove.passive="onSwipeMove" @touchend="onSwipeEnd" @touchcancel="onSwipeEnd">
                 <nav class="steps" aria-label="Steps">
                     <div class="steps-list">
                         <button v-for="(name, i) in steps" :key="name" type="button" class="steps-item" :class="{ 'is-done': i < step }"
@@ -451,7 +450,7 @@ const contacts = [
     justify-content: center;
     gap: $spacer-6;
     max-width: 64rem;
-    min-height: 100dvh;
+    min-height: 100svh;
     margin: $spacer-0 auto;
     padding: env(safe-area-inset-top) max(env(safe-area-inset-right), #{$spacer}) $spacer-0 max(env(safe-area-inset-left), #{$spacer});
 
@@ -640,6 +639,7 @@ const contacts = [
         white-space: nowrap;
 
         a {
+            padding-block: 0.875rem;
             text-decoration: underline;
             text-decoration-thickness: 1px;
             text-underline-offset: 3px;
@@ -670,9 +670,9 @@ const contacts = [
     a {
         display: grid;
         place-items: center;
-        width: 2.5rem;
-        height: 2.5rem;
-        margin: -$spacer-3 0;
+        width: 2.75rem;
+        height: 2.75rem;
+        margin: -0.875rem 0;
         border-radius: $radius-pill;
 
         &:active {
@@ -940,8 +940,8 @@ const contacts = [
 
 .device-toggle {
     align-self: flex-start;
-    margin-top: -$spacer-2;
-    padding: $spacer-0;
+    margin: calc(-0.6875rem - #{$spacer-2}) $spacer-0 -0.6875rem;
+    padding: 0.6875rem $spacer-0;
     font: inherit;
     font-size: $font-size-subhead;
     color: $tint;
@@ -1153,6 +1153,7 @@ const contacts = [
 
 .step-stage {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
 
     > * {
         grid-area: 1 / 1;
@@ -1318,7 +1319,7 @@ const contacts = [
     .workspace {
         grid-template-areas: "intro" "form";
         grid-template-rows: auto 1fr;
-        min-height: 100dvh;
+        min-height: 100svh;
     }
 
     .actions-main {
@@ -1327,6 +1328,26 @@ const contacts = [
 
     .form {
         touch-action: pan-y;
+    }
+
+    .steps {
+        position: sticky;
+        top: calc(env(safe-area-inset-top) + 4.25rem);
+        z-index: 2;
+        margin-bottom: 2.25rem;
+        padding-block: $spacer-3;
+        background-color: $bg;
+        box-shadow: 0 0 0 100vmax $bg;
+        clip-path: inset(0 -100vmax);
+    }
+
+    .steps-item {
+        width: 2.5rem;
+        height: 2.5rem;
+
+        &[aria-current="step"] {
+            width: 8rem;
+        }
     }
 
     .credits-slot {
@@ -1348,16 +1369,10 @@ const contacts = [
         bottom: 0;
         z-index: 2;
         margin-top: auto;
-        padding: $spacer-4 $spacer-0 calc(env(safe-area-inset-bottom) + #{$spacer-4});
-
-        &::before {
-            content: "";
-            position: absolute;
-            inset: -2.5rem -100vmax 0;
-            z-index: -1;
-            pointer-events: none;
-            background: linear-gradient(rgba($bg, 0), $bg 2.5rem);
-        }
+        padding: $spacer-3 $spacer-0 max(env(safe-area-inset-bottom), #{$spacer-3});
+        background-color: $bg;
+        box-shadow: 0 0 0 100vmax $bg;
+        clip-path: inset(0 -100vmax);
     }
 
     .intro {
@@ -1375,6 +1390,7 @@ const contacts = [
     }
 
     .editor {
+        gap: $spacer-0;
         padding-top: $spacer-0;
         overflow-x: clip;
     }

@@ -58,30 +58,38 @@ function onKeys(e: KeyboardEvent) {
 
 <style lang="scss">
 .color-field {
-    display: flex;
-    flex-wrap: wrap;
-    gap: $spacer-3;
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 2.75rem));
     padding: 5px;
     margin: -5px;
 }
 
 .color-swatch {
-    flex-shrink: 0;
-    width: 2.25rem;
-    height: 2.25rem;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 2.75rem;
     padding: $spacer-0;
     cursor: pointer;
     border: 0;
-    border-radius: $radius-pill;
-    background: var(--swatch);
-    box-shadow: inset 0 0 0 1px rgba($white, 0.15);
-    transition: box-shadow 150ms ease, transform 120ms $ease-out;
+    background: none;
+    transition: transform 120ms $ease-out;
+
+    &::before {
+        content: "";
+        width: min(2.25rem, 100%);
+        aspect-ratio: 1;
+        border-radius: $radius-pill;
+        background: var(--swatch);
+        box-shadow: inset 0 0 0 1px rgba($white, 0.15);
+        transition: box-shadow 150ms ease;
+    }
 
     @include hover {
         transform: scale(1.08);
     }
 
-    &[aria-checked="true"] {
+    &[aria-checked="true"]::before {
         box-shadow: 0 0 0 3px $bg, 0 0 0 5px var(--swatch);
     }
 
@@ -90,18 +98,28 @@ function onKeys(e: KeyboardEvent) {
     }
 
     &:focus-visible {
-        outline: 2px solid $label;
-        outline-offset: 4px;
+        outline: none;
+
+        &::before {
+            outline: 2px solid $label;
+            outline-offset: 4px;
+        }
     }
 
     @include reduced-motion {
         transition: none;
+
+        &::before {
+            transition: none;
+        }
     }
 
     &--custom {
-        background: var(--swatch, conic-gradient(#FF453A, #FF9F0A, #FFD60A, #30D158, #40C8E0, #0A84FF, #BF5AF2, #FF375F, #FF453A));
+        &::before {
+            background: var(--swatch, conic-gradient(#FF453A, #FF9F0A, #FFD60A, #30D158, #40C8E0, #0A84FF, #BF5AF2, #FF375F, #FF453A));
+        }
 
-        &[aria-checked="true"] {
+        &[aria-checked="true"]::before {
             box-shadow: 0 0 0 3px $bg, 0 0 0 5px $label;
         }
     }
