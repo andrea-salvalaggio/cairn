@@ -244,6 +244,10 @@ select.field-input {
     &:active {
         opacity: 0.8;
         transform: scale(0.98);
+
+        @media (pointer: coarse) {
+            transition-delay: 100ms;
+        }
     }
 
     &:focus-visible {

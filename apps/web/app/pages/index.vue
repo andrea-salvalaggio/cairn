@@ -208,19 +208,18 @@ watch(step, (now, before) => {
     window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 })
 
-// Phones: a sideways swipe on the form drags the step under the finger and moves between steps,
-// wherever the buttons would allow it.
+// Phones: a sideways swipe on the form moves between steps, wherever the buttons would allow it.
+// The step does not follow the finger: the page only scrolls, and the step slides once the swipe ends.
 const stage = useTemplateRef<HTMLElement>('stage')
-let swipe: { x: number, y: number, at: number, el: HTMLElement, dx: number, axis?: 'x' | 'y' } | undefined
+let swipe: { x: number, y: number, at: number, dx: number, axis?: 'x' | 'y' } | undefined
 const canSwipe = (dir: 1 | -1) => dir > 0 ? step.value < steps.length - 1 && canReach(step.value + 1) : step.value > 0
 const onSwipeStart = (e: TouchEvent) => {
     const t = e.touches[0]!
-    const el = stage.value?.firstElementChild
     // Screen edges belong to the browser's own back and forward swipes; fields keep their own drags.
     const edge = t.clientX < 24 || t.clientX > window.innerWidth - 24
     const blocked = !sheetLayout.value || e.touches.length > 1 || edge || stage.value!.childElementCount !== 1
         || (e.target as Element).closest('input, textarea, select')
-    swipe = blocked || !(el instanceof HTMLElement) ? undefined : { x: t.clientX, y: t.clientY, at: performance.now(), el, dx: 0 }
+    swipe = blocked ? undefined : { x: t.clientX, y: t.clientY, at: performance.now(), dx: 0 }
 }
 const onSwipeMove = (e: TouchEvent) => {
     if (!swipe) return
@@ -228,28 +227,19 @@ const onSwipeMove = (e: TouchEvent) => {
     const dx = t.clientX - swipe.x
     const dy = t.clientY - swipe.y
     if (!swipe.axis) {
-        if (Math.hypot(dx, dy) < 10) return
-        swipe.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+        if (Math.hypot(dx, dy) < 24) return
+        // A thumb scrolls in an arc that starts sideways: only a clearly horizontal drag counts as a swipe.
+        swipe.axis = Math.abs(dx) > Math.abs(dy) * 2 ? 'x' : 'y'
     }
-    if (swipe.axis === 'y') return
-    // A step with nowhere to go still moves, a third as far, so the swipe reads as refused.
-    swipe.dx = canSwipe(dx < 0 ? 1 : -1) ? dx : dx / 3
-    swipe.el.style.transition = 'none'
-    swipe.el.style.translate = `${swipe.dx}px 0`
+    swipe.dx = dx
 }
 const onSwipeEnd = (e: TouchEvent) => {
     if (!swipe) return
-    const { el, dx, at, axis } = swipe
+    const { dx, at, axis } = swipe
     swipe = undefined
-    if (axis !== 'x') return
     const dir = dx < 0 ? 1 : -1
     const far = Math.abs(dx) > 80 || (Math.abs(dx) > 30 && performance.now() - at < 250)
-    el.style.transition = ''
-    // The leaving step keeps its translate, so the slide out starts where the finger let go.
-    if (e.type === 'touchend' && far && canSwipe(dir)) return void (step.value += dir)
-    el.style.transition = 'translate 300ms cubic-bezier(0.22, 1, 0.36, 1)'
-    el.style.translate = ''
-    el.addEventListener('transitionend', () => (el.style.transition = ''), { once: true })
+    if (axis === 'x' && e.type === 'touchend' && far && canSwipe(dir)) step.value += dir
 }
 
 const contacts = [
@@ -287,10 +277,10 @@ const contacts = [
                 </nav>
 
                 <!-- out-in: the old step leaves before the new one enters, so the form never holds both.
-                     Phones slide both at once instead, stacked in one grid cell so the page keeps its height. -->
+                     Phones cross-fade both at once instead, stacked in one grid cell so the page keeps its height. -->
                 <div ref="stage" class="step-stage">
                 <Transition :name="sheetLayout ? `step-${stepDir}` : 'field-swap'" :mode="sheetLayout ? undefined : 'out-in'"
-                    :duration="sheetLayout ? { enter: 660, leave: 520 } : undefined" @enter="focusStep">
+                    :duration="sheetLayout ? { enter: 360, leave: 240 } : undefined" @enter="focusStep">
                 <div v-if="step === 0" key="type" class="fields">
                     <h2 ref="stepTitle" class="step-title" tabindex="-1">What should <br class="step-title-break">it count?</h2>
                     <div class="type-list" role="radiogroup" aria-label="Wallpaper type" @keydown="onRadioKeys">
@@ -1162,50 +1152,20 @@ const contacts = [
 
 .step-next-enter-active,
 .step-prev-enter-active {
-    transition: transform 520ms $ease-out, opacity 360ms ease;
-
-    > * {
-        transition: transform 520ms $ease-out;
-    }
-
-    @each $n, $delay in (2: 45ms, 3: 90ms, 'n+4': 135ms) {
-        > :nth-child(#{$n}) {
-            transition-delay: $delay;
-        }
-    }
+    transition: opacity 360ms ease;
 }
 
 .step-next-leave-active,
 .step-prev-leave-active {
     pointer-events: none;
-    transition: transform 520ms $ease-out, opacity 240ms ease;
-
-    > * {
-        transition: transform 520ms $ease-out;
-    }
+    transition: opacity 240ms ease;
 }
 
-@each $cls, $sign in (step-next-enter-from: 1, step-next-leave-to: -1, step-prev-enter-from: -1, step-prev-leave-to: 1) {
-    .#{$cls} {
-        opacity: 0;
-        transform: translateX($sign * 32%);
-
-        @each $n, $shift in (1: 36px, 2: 72px, 3: 108px, 'n+4': 144px) {
-            > :nth-child(#{$n}) {
-                transform: translateX($sign * $shift);
-            }
-        }
-    }
-}
-
-@include reduced-motion {
-    [class*="step-next-"],
-    [class*="step-prev-"] {
-        &,
-        > * {
-            transform: none !important;
-        }
-    }
+.step-next-enter-from,
+.step-next-leave-to,
+.step-prev-enter-from,
+.step-prev-leave-to {
+    opacity: 0;
 }
 
 @keyframes enter {
@@ -1326,8 +1286,8 @@ const contacts = [
         font-size: $font-size-body;
     }
 
-    .form {
-        touch-action: pan-y;
+    .step-stage {
+        padding-bottom: $spacer-5;
     }
 
     .steps {
@@ -1369,7 +1329,7 @@ const contacts = [
         bottom: 0;
         z-index: 2;
         margin-top: auto;
-        padding: $spacer-3 $spacer-0 max(env(safe-area-inset-bottom), #{$spacer-3});
+        padding: $spacer-4 $spacer-0 max(env(safe-area-inset-bottom), #{$spacer-3});
         background-color: $bg;
         box-shadow: 0 0 0 100vmax $bg;
         clip-path: inset(0 -100vmax);
@@ -1432,6 +1392,7 @@ const contacts = [
         &::after {
             opacity: 0.75;
             filter: blur(48px);
+            animation-play-state: paused;
         }
 
         &::before {
@@ -1461,6 +1422,11 @@ const contacts = [
         visibility: visible;
         opacity: 1;
         transition: opacity 300ms ease;
+
+        &::before,
+        &::after {
+            animation-play-state: running;
+        }
 
         :deep(.phone) {
             scale: 1;
