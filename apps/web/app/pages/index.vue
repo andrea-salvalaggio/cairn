@@ -252,7 +252,10 @@ const contacts = [
     <main class="editor">
         <div class="workspace" :class="{ 'is-peeking': peeking }">
             <header class="intro">
-                <h1><CairnLogo /></h1>
+                <div class="intro-brand">
+                    <h1><CairnLogo /></h1>
+                    <span class="iphone-badge"><UIcon name="i-fa7-brands-apple" class="iphone-badge-icon" />For iPhone</span>
+                </div>
                 <p>A wallpaper that grows, <span class="intro-line">one stone at a time.</span></p>
                 <button type="button" class="peek-toggle" :aria-label="peeking ? 'Back to editing' : 'Show preview'" @click="peeking = !peeking">
                     <UIcon :name="peeking ? 'i-lucide-x' : 'i-lucide-smartphone'" class="peek-icon" />
@@ -489,6 +492,46 @@ const contacts = [
 
     .cairn-logo {
         height: 1.25rem;
+    }
+
+    .intro-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .iphone-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 1.5rem;
+        padding: $spacer-0 9px;
+        font-size: 0.75rem;
+        font-weight: $font-weight-semibold;
+        white-space: nowrap;
+        color: rgba(235, 235, 245, 0.75);
+        border-radius: $radius-pill;
+        background-color: $fill;
+    }
+
+    .iphone-badge-icon {
+        width: 0.75rem;
+        height: 0.75rem;
+        margin-top: -2px;
+    }
+
+    @media #{$phone-portrait} and (min-width: 20.0625rem) {
+        .iphone-badge {
+            gap: 6px;
+            height: 1.75rem;
+            padding: $spacer-0 11px;
+            font-size: 0.875rem;
+        }
+
+        .iphone-badge-icon {
+            width: 0.875rem;
+            height: 0.875rem;
+        }
     }
 
     p {
