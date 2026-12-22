@@ -1,52 +1,48 @@
-# Cairn
+# <img src="docs/logo.svg" width="34" alt=""> Cairn
 
 A free, open-source iPhone Lock Screen wallpaper that grows one stone at a time.
 
-A cairn is a pile of stones that marks a path. Each dot is a stone, laid from the bottom up; the current one takes the accent color, everything else is monochrome.
+## Description
 
-## Themes
+A cairn is a pile of stones that marks a path. Cairn turns a date into one: each stone is a year, a day or an anniversary, laid from the bottom up. The current stone takes the accent color, everything else stays monochrome.
 
-| Theme | Stones | Accent stone | Counter |
-|---|---|---|---|
-| Birthday | One per year of a 90-year life | The current year | `34 years` |
-| Anniversary | One per anniversary reached, plus the next one | The latest anniversary | `8 years · April 22, 2018` |
-| Goal | One per day until the target | Today | `64d left · 27%` |
-
-Dots have a fixed size. When the data does not fit, the unit grows (days, weeks, months, years) and the dots stay the same.
-
-## How it works
-
-- `packages/core` is a pure TypeScript function: `render(config, today)` returns an SVG string.
-- `apps/web` is a Nuxt app. The editor previews that SVG live; the server route `GET /w/<config>.png` rasterizes the same SVG at the device's native resolution.
-- The whole configuration is encoded in the URL. There is no account and no database.
-- An iOS Shortcut fetches the URL every morning and sets it as the lock screen wallpaper.
+Pick a theme (Birthday, Anniversary or Goal), set a date, and an iOS Shortcut refreshes the wallpaper every morning. The whole configuration lives in the URL: no account, no database.
 
 ## Getting started
 
-Requirements: Node 22 or later (npm is included).
+### Dependencies
+
+- Node 22 or later (npm included)
+- macOS, Linux or Windows
+
+### Installing
 
 ```bash
+git clone https://github.com/andrea-salvalaggio/cairn.git
+cd cairn
 npm install
+```
+
+### Executing the program
+
+```bash
 npm run dev        # editor at http://localhost:3000
-npm test           # core unit and snapshot tests
+npm test           # core tests
+npm run build      # production build
+```
+
+## Help
+
+Run the type checker if something does not build:
+
+```bash
 npm run typecheck
-npm run build
 ```
 
-## Project structure
+## Authors
 
-```
-apps/web        Nuxt app: editor UI and the /w/<config>.png route
-packages/core   Config schema, date math, layout, SVG renderer, tests
-design          Design kit: concept wallpapers, cover, concept generator
-docs/adr        Architecture Decision Records
-```
-
-## Known limits
-
-- Safe-area positions are provisional estimates, not Apple figures. They still need to be measured on real devices.
-- The Shortcut guide explains how to build the Shortcut by hand; there is no shared iCloud Shortcut link yet.
+Andrea Salvalaggio — [@andrea-salvalaggio](https://github.com/andrea-salvalaggio)
 
 ## License
 
-Code: [MIT](LICENSE). The bundled Geist font is licensed under the SIL Open Font License (`apps/web/server/assets/fonts/OFL.txt`).
+MIT. See [LICENSE](LICENSE).
